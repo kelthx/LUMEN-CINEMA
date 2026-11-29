@@ -1,4 +1,4 @@
-package screens.admin; 
+package screens.admin;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.FlatDarkLaf;
@@ -7,20 +7,25 @@ import com.formdev.flatlaf.ui.FlatLineBorder;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.io.File;
 import java.time.Year;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Admin Panel: Queued, Schedule, Sales, Users. Requires FlatLaf (com.formdev:flatlaf) and Java 17+. */
+/**
+ * Admin Panel: Queued, Schedule, Sales, Users. Requires FlatLaf
+ * (com.formdev:flatlaf) and Java 17+.
+ */
 public class AdminPanel extends JFrame {
 
     // ---- Shared style: copy this block into every screen -------------------
-    static final String ACCENT = "#6366F1";   // indigo
-    static final int ARC = 12;                // corner radius
-    static final int FIELD_PAD = 10;          // vertical padding in inputs
+    static final String ACCENT = "#6366F1"; // indigo
+    static final int ARC = 12; // corner radius
+    static final int FIELD_PAD = 10; // vertical padding in inputs
 
     static void installTheme() {
         FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
@@ -51,17 +56,15 @@ public class AdminPanel extends JFrame {
 
     static final String PESO = "\u20B1";
     static final String GREEN = "#4ADE80";
-    static final String[] MONTHS = {"All", "January", "February", "March", "April", "May", "June",
-            "July", "August", "September", "October", "November", "December"};
+    static final String[] MONTHS = { "All", "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December" };
 
     // ---- Table models (empty on purpose; fill from the database later) -----
-    private final DefaultTableModel usersModel =
-            model("Serial No.", "First Name", "Last Name", "Email / Username");
-    private final DefaultTableModel salesModel =
-            model("Code", "Movie", "Show Date", "Time", "Seats", "Types", "Snacks",
-                    "Discount", "Total", "Payment", "Payment Fee", "Sold At");
-    private final DefaultTableModel scheduleModel =
-            model("Movie", "Date", "Time", "Hall", "Format", "Price", "Seats Sold");
+    private final DefaultTableModel usersModel = model("Serial No.", "First Name", "Last Name", "Email / Username");
+    private final DefaultTableModel salesModel = model("Code", "Movie", "Show Date", "Time", "Seats", "Types", "Snacks",
+            "Discount", "Total", "Payment", "Payment Fee", "Sold At");
+    private final DefaultTableModel scheduleModel = model("Movie", "Date", "Time", "Hall", "Format", "Price",
+            "Seats Sold");
 
     // ---- Filters ------------------------------------------------------------
     private final JTextField userSearch = padded(new JTextField(24));
@@ -112,7 +115,8 @@ public class AdminPanel extends JFrame {
 
         var nav = new JPanel(new GridLayout(0, 1, 0, 6));
         nav.setOpaque(false);
-        for (var label : List.of("Queued", "Schedule", "Sales", "Users")) nav.add(navButton(label));
+        for (var label : List.of("Queued", "Schedule", "Sales", "Users"))
+            nav.add(navButton(label));
 
         var top = new JPanel(new BorderLayout(0, 28));
         top.setOpaque(false);
@@ -164,7 +168,7 @@ public class AdminPanel extends JFrame {
     }
 
     private JPanel schedulePage() {
-        var add = primary("+ Add Showtime");
+        var add = primary("+ Add Movie");
         add.addActionListener(e -> onAddShowtime());
         var refresh = padded(new JButton("Refresh"));
         refresh.addActionListener(e -> System.out.println("Refresh schedule"));
@@ -174,7 +178,8 @@ public class AdminPanel extends JFrame {
 
     private JPanel salesPage() {
         var stats = new JPanel(new GridLayout(1, 4, 12, 0));
-        for (var period : List.of("Today", "This Week", "This Month", "This Year")) stats.add(statCard(period));
+        for (var period : List.of("Today", "This Week", "This Month", "This Year"))
+            stats.add(statCard(period));
 
         salesCode.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Transaction code");
         var clear = padded(new JButton("Clear"));
@@ -244,39 +249,123 @@ public class AdminPanel extends JFrame {
 
     // ======================= Dialogs & actions =============================
 
+    // ---- Format → Hall mapping ------------------------------------------------
+    private static final String[] HALLS_REGULAR = { "Cinema 1", "Cinema 2", "Cinema 3", "Cinema 4" };
+    private static final String[] HALLS_LSF = { "Cinema 5" };
+    private static final String[] HALLS_DC = { "Director's Club 1 (Cinema 7)", "Director's Club 2 (Cinema 8)" };
+    private static final String[] FORMATS = { "Regular", "Large Screen Format", "Director's Club" };
+    // --------------------------------------------------------------------------
+
     private void onAddShowtime() {
-        var movie = new JComboBox<String>();   // filled from the movie list later
+        // ---- Poster picker state ---
+        final File[] posterFile = {null};
+
+        // ---- Poster thumbnail + pick button ---
+        var posterThumb = new JLabel("No image selected");
+        posterThumb.putClientProperty(FlatClientProperties.STYLE,
+                "foreground: $Label.disabledForeground; font: italic");
+        posterThumb.setHorizontalAlignment(SwingConstants.CENTER);
+        posterThumb.setPreferredSize(new Dimension(340, 36));
+
+        var posterBtn = new JButton("Choose Poster…");
+        posterBtn.putClientProperty(FlatClientProperties.STYLE,
+                "margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
+        posterBtn.addActionListener(e -> {
+            var chooser = new JFileChooser(
+                    new File("src" + File.separator + "assets" + File.separator + "posters"));
+            chooser.setDialogTitle("Select a movie poster");
+            chooser.setFileFilter(new FileNameExtensionFilter(
+                    "Images (*.jpg, *.jpeg, *.png, *.gif, *.webp)",
+                    "jpg", "jpeg", "png", "gif", "webp"));
+            chooser.setAcceptAllFileFilterUsed(false);
+            if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+                posterFile[0] = chooser.getSelectedFile();
+                posterThumb.setText(posterFile[0].getName());
+                posterThumb.putClientProperty(FlatClientProperties.STYLE,
+                        "foreground: #FFFFFF; font: plain");
+            }
+        });
+
+        // ---- Fields ---
+        var movieTitle = padded(new JTextField());
+        movieTitle.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Movie title");
+
+        var description = new JTextArea(3, 20);
+        description.setLineWrap(true);
+        description.setWrapStyleWord(true);
+        description.putClientProperty(FlatClientProperties.STYLE,
+                "arc: " + ARC + "; margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
+        var descScroll = new JScrollPane(description);
+        descScroll.setBorder(BorderFactory.createLineBorder(
+                UIManager.getColor("Component.borderColor")));
+        descScroll.putClientProperty(FlatClientProperties.STYLE, "arc: " + ARC);
+
+        var format = new JComboBox<>(FORMATS);
+
+        // Hall dropdown — options depend on format selection
+        var hall = new JComboBox<>(HALLS_REGULAR);
+
+        format.addActionListener(e -> {
+            hall.removeAllItems();
+            String[] options = switch (format.getSelectedIndex()) {
+                case 1  -> HALLS_LSF;
+                case 2  -> HALLS_DC;
+                default -> HALLS_REGULAR;
+            };
+            for (var h : options) hall.addItem(h);
+        });
+
         var date = padded(new JTextField());
+        date.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "YYYY-MM-DD  (optional — leave blank for Coming Soon)");
+
         var time = padded(new JTextField());
-        var hall = padded(new JTextField());
-        var format = new JComboBox<>(new String[] {"Regular", "Dolby Cinema"});
+        time.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "HH:mm  (optional)");
+
         var price = padded(new JTextField());
-        date.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "YYYY-MM-DD");
-        time.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "HH:mm");
-        hall.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Hall 1");
         price.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "0.00");
 
+        // ---- Layout ---
         var form = new JPanel(new GridBagLayout());
         var g = new GridBagConstraints();
         g.gridx = 0;
         g.weightx = 1;
         g.fill = GridBagConstraints.HORIZONTAL;
         g.anchor = GridBagConstraints.WEST;
-        addRow(form, g, muted("Movie"), 0);
-        addRow(form, g, movie, 6);
-        addRow(form, g, pair(muted("Date"), muted("Time")), 14);
-        addRow(form, g, pair(date, time), 6);
-        addRow(form, g, pair(muted("Hall"), muted("Format")), 14);
-        addRow(form, g, pair(hall, format), 6);
+
+        addRow(form, g, muted("Poster"), 0);
+        addRow(form, g, posterBtn, 6);
+        addRow(form, g, posterThumb, 4);
+
+        addRow(form, g, muted("Movie Title"), 14);
+        addRow(form, g, movieTitle, 6);
+
+        addRow(form, g, muted("Description"), 14);
+        addRow(form, g, descScroll, 6);
+
+        addRow(form, g, pair(muted("Format"), muted("Hall")), 14);
+        addRow(form, g, pair(format, hall), 6);
+
+        addRow(form, g, muted("Show Date"), 14);
+        addRow(form, g, date, 6);
+
+        addRow(form, g, muted("Show Time"), 10);
+        addRow(form, g, time, 6);
+
         addRow(form, g, muted("Price (" + PESO + ")"), 14);
         addRow(form, g, price, 6);
-        form.setPreferredSize(new Dimension(340, form.getPreferredSize().height));
 
-        int choice = JOptionPane.showOptionDialog(this, form, "Add Showtime",
+        form.setPreferredSize(new Dimension(380, form.getPreferredSize().height));
+
+        int choice = JOptionPane.showOptionDialog(this, form, "Add Movie",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE, null,
-                new String[] {"Add Showtime", "Cancel"}, "Add Showtime");
+                new String[]{"Add Movie", "Cancel"}, "Add Movie");
+
         if (choice == 0) {
-            System.out.println("Add showtime: " + movie.getSelectedItem() + " " + date.getText() + " " + time.getText());
+            boolean isComingSoon = date.getText().isBlank() || time.getText().isBlank();
+            System.out.printf("Add movie: title=%s | format=%s | hall=%s | date=%s | time=%s | price=%s | comingSoon=%s | poster=%s%n",
+                    movieTitle.getText(), format.getSelectedItem(), hall.getSelectedItem(),
+                    date.getText(), time.getText(), price.getText(), isComingSoon,
+                    posterFile[0] != null ? posterFile[0].getName() : "none");
         }
     }
 
@@ -292,7 +381,8 @@ public class AdminPanel extends JFrame {
         var top = new JPanel(new BorderLayout(0, 16));
         top.setBorder(new EmptyBorder(24, 24, 0, 24));
         top.add(title(heading), BorderLayout.NORTH);
-        if (toolbar != null) top.add(toolbar, BorderLayout.CENTER);
+        if (toolbar != null)
+            top.add(toolbar, BorderLayout.CENTER);
 
         var middle = new JPanel(new BorderLayout());
         middle.setBorder(new EmptyBorder(0, 24, 0, 24));
@@ -313,7 +403,8 @@ public class AdminPanel extends JFrame {
         var p = new JPanel();
         p.setLayout(new BoxLayout(p, BoxLayout.X_AXIS));
         for (int i = 0; i < items.length; i++) {
-            if (i > 0) p.add(Box.createHorizontalStrut(gap));
+            if (i > 0)
+                p.add(Box.createHorizontalStrut(gap));
             items[i].setMaximumSize(items[i].getPreferredSize());
             items[i].setAlignmentY(Component.CENTER_ALIGNMENT);
             p.add(items[i]);
@@ -343,7 +434,10 @@ public class AdminPanel extends JFrame {
 
     private static DefaultTableModel model(String... columns) {
         return new DefaultTableModel(columns, 0) {
-            @Override public boolean isCellEditable(int row, int col) { return false; }
+            @Override
+            public boolean isCellEditable(int row, int col) {
+                return false;
+            }
         };
     }
 
@@ -364,7 +458,8 @@ public class AdminPanel extends JFrame {
     private static String[] days() {
         var d = new String[32];
         d[0] = "All";
-        for (int i = 1; i <= 31; i++) d[i] = String.valueOf(i);
+        for (int i = 1; i <= 31; i++)
+            d[i] = String.valueOf(i);
         return d;
     }
 
@@ -372,7 +467,8 @@ public class AdminPanel extends JFrame {
         int now = Year.now().getValue();
         var y = new String[6];
         y[0] = "All";
-        for (int i = 1; i < y.length; i++) y[i] = String.valueOf(now - (i - 1));
+        for (int i = 1; i < y.length; i++)
+            y[i] = String.valueOf(now - (i - 1));
         return y;
     }
 
