@@ -95,7 +95,8 @@ public class HomeScreen extends JFrame {
     }
 
     private void onBuyTickets() {
-        System.out.println("Open Movies List screen");
+        new MovieSelectionScreen().setVisible(true);
+        dispose();
     }
 
     private void onMyBookings() {
