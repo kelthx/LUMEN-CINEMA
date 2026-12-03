@@ -1,7 +1,10 @@
 package screens.kiosk;
+
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLaf;
+import db.Database;
+import model.Account;
 
 import javax.swing.*;
 import java.awt.*;
@@ -16,7 +19,7 @@ public class CreateAccountScreen extends JFrame {
     static final int ARC = 12;                // corner radius
     static final int FIELD_PAD = 10;          // vertical padding in inputs
 
-    static void installTheme() {
+    public static void installTheme() {
         FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
         FlatDarkLaf.setup();
         UIManager.put("Component.arc", ARC);
@@ -119,7 +122,7 @@ public class CreateAccountScreen extends JFrame {
 
     private String validateForm() {
         if (lastName.getText().isBlank() || firstName.getText().isBlank()) return "Enter your first and last name.";
-        if (!email.getText().matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) return "Enter a valid email address.";
+        if (!email.getText().trim().matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) return "Enter a valid email address.";
         if (password.getPassword().length < 8) return "Password must be at least 8 characters.";
         if (!Arrays.equals(password.getPassword(), confirm.getPassword())) return "Passwords do not match.";
         return null;
@@ -127,9 +130,32 @@ public class CreateAccountScreen extends JFrame {
 
     private void onCreateAccount() {
         String problem = validateForm();
-        error.setText(problem == null ? " " : problem);
-        if (problem == null) {
-            System.out.println("Create account: " + firstName.getText() + " " + lastName.getText() + ", " + email.getText());
+        if (problem != null) {
+            error.setText(problem);
+            return;
+        }
+
+        char[] pw = password.getPassword();
+        try {
+            Account created = Database.createUserAccount(
+                    firstName.getText(),
+                    lastName.getText(),
+                    email.getText(),
+                    pw
+            );
+            error.setText(" ");
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Account created!\nYour Serial No: " + created.serialNo() + "\nYou can now log in.",
+                    "Account Created",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            new LoginScreen(created.identifier()).setVisible(true);
+            dispose();
+        } catch (IllegalArgumentException ex) {
+            error.setText(ex.getMessage());
+        } finally {
+            Arrays.fill(pw, '\0');
         }
     }
 
@@ -139,6 +165,7 @@ public class CreateAccountScreen extends JFrame {
     }
 
     public static void main(String[] args) {
+        Database.init();
         installTheme();
         SwingUtilities.invokeLater(() -> new CreateAccountScreen().setVisible(true));
     }

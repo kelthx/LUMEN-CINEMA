@@ -1,10 +1,14 @@
 package screens.kiosk;
+
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLaf;
+import db.Database;
+import model.Account;
 
 import javax.swing.*;
 import java.awt.*;
+import java.util.Arrays;
 import java.util.Map;
 
 /** Login screen. Requires FlatLaf (com.formdev:flatlaf) and Java 17+. */
@@ -15,7 +19,7 @@ public class LoginScreen extends JFrame {
     static final int ARC = 12;                // corner radius
     static final int FIELD_PAD = 10;          // vertical padding in inputs
 
-    static void installTheme() {
+    public static void installTheme() {
         FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
         FlatDarkLaf.setup();
         UIManager.put("Component.arc", ARC);
@@ -44,16 +48,25 @@ public class LoginScreen extends JFrame {
 
     private final JTextField email = padded(new JTextField());
     private final JPasswordField password = padded(new JPasswordField());
+    private final JLabel error = new JLabel(" ");
     private final JButton logIn = new JButton("Log In");
     private final JButton createAccount = new JButton("Create Account");
 
     public LoginScreen() {
+        this(null);
+    }
+
+    public LoginScreen(String prefillEmail) {
         super("Log In");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
         email.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "you@example.com");
+        if (prefillEmail != null && !prefillEmail.isBlank()) {
+            email.setText(prefillEmail);
+        }
         password.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Enter your password");
         password.putClientProperty("JPasswordField.showRevealButton", true);
+        error.putClientProperty(FlatClientProperties.STYLE, "foreground: #F87171");
 
         padded(logIn);
         padded(createAccount);
@@ -63,7 +76,7 @@ public class LoginScreen extends JFrame {
         getRootPane().setDefaultButton(logIn);
 
         setContentPane(buildRoot());
-        setSize(440, 560);
+        setSize(440, 580);
         setLocationRelativeTo(null);
     }
 
@@ -81,7 +94,8 @@ public class LoginScreen extends JFrame {
         addRow(card, g, email, 6);
         addRow(card, g, muted("Password"), 16);
         addRow(card, g, password, 6);
-        addRow(card, g, logIn, 28);
+        addRow(card, g, error, 12);
+        addRow(card, g, logIn, 10);
         addRow(card, g, createAccount, 10);
 
         card.setPreferredSize(new Dimension(340, card.getPreferredSize().height));
@@ -97,14 +111,33 @@ public class LoginScreen extends JFrame {
     }
 
     private void onLogIn() {
-        System.out.println("Log in: " + email.getText());
+        String emailText = email.getText().trim();
+        char[] pw = password.getPassword();
+        try {
+            if (emailText.isEmpty() || pw.length == 0) {
+                error.setText("Enter your email and password.");
+                return;
+            }
+            Account account = Database.authenticate(emailText, pw, Database.ROLE_USER);
+            if (account == null) {
+                error.setText("Invalid email or password.");
+                return;
+            }
+            error.setText(" ");
+            new HomeScreen(account).setVisible(true);
+            dispose();
+        } finally {
+            Arrays.fill(pw, '\0');
+        }
     }
 
     private void onCreateAccount() {
-        System.out.println("Open Create Account screen");
+        new CreateAccountScreen().setVisible(true);
+        dispose();
     }
 
     public static void main(String[] args) {
+        Database.init();
         installTheme();
         SwingUtilities.invokeLater(() -> new LoginScreen().setVisible(true));
     }

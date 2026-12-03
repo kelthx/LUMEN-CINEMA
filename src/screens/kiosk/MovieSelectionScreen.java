@@ -4,34 +4,43 @@ import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.ui.FlatLineBorder;
+import db.Database;
+import model.Account;
+import model.Movie;
 
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Movie Selection screen — shown after "Buy Tickets" on HomeScreen.
- * Displays a scrollable, wrapping grid of now-showing movie cards.
- * When no movies are scheduled the screen shows an empty-state message.
+ * Loads scheduled and coming-soon movies from SQLite and displays each movie
+ * card with a 2:3 aspect-ratio poster. When no movies exist, shows "No Movies
+ * Screening".
  *
- * To populate: call {@link #loadMovies(List)} once your DB layer is ready.
  * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
  */
 public class MovieSelectionScreen extends JFrame {
 
     // ---- Shared style: copy this block into every screen -------------------
-    static final String ACCENT    = "#6366F1";   // indigo
-    static final int    ARC       = 12;           // corner radius
-    static final int    FIELD_PAD = 10;           // vertical padding in inputs
+    static final String ACCENT = "#6366F1"; // indigo
+    static final int ARC = 12; // corner radius
+    static final int FIELD_PAD = 10; // vertical padding in inputs
 
-    static void installTheme() {
+
+    public static void installTheme() {
         FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
         FlatDarkLaf.setup();
-        UIManager.put("Component.arc",        ARC);
-        UIManager.put("Button.arc",           ARC);
-        UIManager.put("TextComponent.arc",    ARC);
+        UIManager.put("Component.arc", ARC);
+        UIManager.put("Button.arc", ARC);
+        UIManager.put("TextComponent.arc", ARC);
         UIManager.put("Component.focusWidth", 1);
     }
 
@@ -54,20 +63,33 @@ public class MovieSelectionScreen extends JFrame {
     }
     // ------------------------------------------------------------------------
 
-    private static final String VIEW_EMPTY = "empty";
-    private static final String VIEW_GRID  = "grid";
+    private static final String PESO = "\u20B1";
+    private static final int POSTER_W = 160; // exact 2:3 aspect ratio (160 x 240)
+    private static final int POSTER_H = 240;
+    private static final int CARD_W = POSTER_W + 32; // 16px horizontal padding each side
 
+    private static final String VIEW_EMPTY = "empty";
+    private static final String VIEW_GRID = "grid";
+
+    private final Account currentUser;
     private final CardLayout viewLayout = new CardLayout();
-    private final JPanel     viewPanel  = new JPanel(viewLayout);
-    private final JPanel     movieGrid  = new JPanel(new WrapLayout(FlowLayout.LEFT, 16, 16));
+    private final JPanel viewPanel = new JPanel(viewLayout);
+    private final JPanel movieGrid = new ScrollableWrapPanel(FlowLayout.LEFT, 16, 16);
+    private final JLabel subtitleLabel = muted("Select a movie to book tickets");
 
     public MovieSelectionScreen() {
+        this(Database.getDefaultAccountByRole(Database.ROLE_USER));
+    }
+
+    public MovieSelectionScreen(Account currentUser) {
         super("Lumen Cinema \u2014 Now Showing");
+        this.currentUser = currentUser;
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setContentPane(buildRoot());
-        setSize(960, 640);
-        setMinimumSize(new Dimension(640, 480));
+        setSize(960, 680);
+        setMinimumSize(new Dimension(640, 500));
         setLocationRelativeTo(null);
+        refreshFromDb();
     }
 
     // =========================================================================
@@ -96,19 +118,20 @@ public class MovieSelectionScreen extends JFrame {
         gc.gridx = 0;
         gc.gridy = GridBagConstraints.RELATIVE;
         gc.insets = new Insets(6, 0, 6, 0);
-        emptyPanel.add(emptyIcon,    gc);
+        emptyPanel.add(emptyIcon, gc);
         emptyPanel.add(emptyHeading, gc);
-        emptyPanel.add(emptyHint,    gc);
+        emptyPanel.add(emptyHint, gc);
 
         // ---- Movie grid (wraps on resize) --------------------------------
-        movieGrid.setBorder(new EmptyBorder(16, 24, 16, 24));
+        movieGrid.setBorder(new EmptyBorder(16, 24, 24, 24));
         var gridScroll = new JScrollPane(movieGrid);
         gridScroll.setBorder(null);
+        gridScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         gridScroll.getVerticalScrollBar().setUnitIncrement(16);
 
         viewPanel.add(emptyPanel, VIEW_EMPTY);
         viewPanel.add(gridScroll, VIEW_GRID);
-        viewLayout.show(viewPanel, VIEW_EMPTY); // default: empty state
+        viewLayout.show(viewPanel, VIEW_EMPTY);
 
         root.add(viewPanel, BorderLayout.CENTER);
         return root;
@@ -118,7 +141,6 @@ public class MovieSelectionScreen extends JFrame {
         var bar = new JPanel(new BorderLayout(16, 0));
         bar.setBorder(new EmptyBorder(16, 24, 16, 24));
 
-        // Brand + screen heading stacked on the left
         var brand = new JLabel("LUMEN CINEMA");
         brand.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: " + ACCENT + "; font: bold");
@@ -129,19 +151,28 @@ public class MovieSelectionScreen extends JFrame {
         brand.setAlignmentX(Component.LEFT_ALIGNMENT);
         var heading = title("Now Showing");
         heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+        subtitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         left.add(brand);
         left.add(Box.createVerticalStrut(2));
         left.add(heading);
+        left.add(Box.createVerticalStrut(2));
+        left.add(subtitleLabel);
 
-        // Back button on the right
+        var refresh = padded(new JButton("Refresh"));
+        refresh.addActionListener(e -> refreshFromDb());
+
         var back = new JButton("\u2190 Back");
         back.putClientProperty(FlatClientProperties.BUTTON_TYPE, "borderless");
         back.addActionListener(e -> onBack());
 
-        bar.add(left, BorderLayout.WEST);
-        bar.add(back, BorderLayout.EAST);
+        var actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        actions.add(refresh);
+        actions.add(back);
 
-        // Wrap in a container so we can add a separator below
+        bar.add(left, BorderLayout.WEST);
+        bar.add(actions, BorderLayout.EAST);
+
         var wrapper = new JPanel(new BorderLayout());
         wrapper.add(bar, BorderLayout.CENTER);
         wrapper.add(new JSeparator(), BorderLayout.SOUTH);
@@ -149,24 +180,23 @@ public class MovieSelectionScreen extends JFrame {
     }
 
     // =========================================================================
-    // Public API — wire this up once the DB layer exists
+    // Database loading
     // =========================================================================
 
-    /**
-     * Populates (or clears) the movie grid.
-     *
-     * <p>Pass an empty or null list to show the empty state.
-     * Pass the list of movies returned by your DB query to show the cards.</p>
-     *
-     * <p>TODO: replace {@link MovieData} with your actual model / DTO class
-     * when the database layer is ready.</p>
-     */
-    public void loadMovies(List<MovieData> movies) {
+
+    public void refreshFromDb() {
+        loadMovies(Database.getAllMovies());
+    }
+
+    public void loadMovies(List<Movie> movies) {
         movieGrid.removeAll();
 
         if (movies == null || movies.isEmpty()) {
+            subtitleLabel.setText("No movies currently scheduled");
             viewLayout.show(viewPanel, VIEW_EMPTY);
         } else {
+            int count = movies.size();
+            subtitleLabel.setText(count + (count == 1 ? " movie available" : " movies available"));
             for (var m : movies) {
                 movieGrid.add(buildMovieCard(m));
             }
@@ -181,121 +211,229 @@ public class MovieSelectionScreen extends JFrame {
     // Movie card
     // =========================================================================
 
-    private JPanel buildMovieCard(MovieData m) {
-        // ---- Poster area (placeholder until real images are loaded) --------
+    private JPanel buildMovieCard(Movie m) {
+        // ---- 2:3 Poster -----------------------------------------------------
         var poster = new JLabel();
-        poster.setPreferredSize(new Dimension(140, 196));
-        poster.setOpaque(true);
-        poster.putClientProperty(FlatClientProperties.STYLE,
-                "background: #2D2D3A; arc: " + ARC);
+        poster.setPreferredSize(new Dimension(POSTER_W, POSTER_H));
+        poster.setMinimumSize(new Dimension(POSTER_W, POSTER_H));
+        poster.setMaximumSize(new Dimension(POSTER_W, POSTER_H));
         poster.setHorizontalAlignment(SwingConstants.CENTER);
-        // TODO: load real image when posterPath is available:
-        //   poster.setIcon(new ImageIcon(m.posterPath()));
+        poster.setVerticalAlignment(SwingConstants.CENTER);
 
-        // ---- Text details --------------------------------------------------
+        ImageIcon posterIcon = loadPosterIcon(m.posterPath(), POSTER_W, POSTER_H);
+        if (posterIcon != null) {
+            poster.setIcon(posterIcon);
+        } else {
+            poster.setOpaque(true);
+            poster.setText("No Poster");
+            poster.putClientProperty(FlatClientProperties.STYLE,
+                    "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + ARC);
+        }
+
+        // ---- Metadata block -------------------------------------------------
         var titleLabel = new JLabel(m.title());
-        titleLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold");
+        titleLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold +1");
+        titleLabel.setToolTipText(m.title());
 
         var formatBadge = new JLabel(m.format());
         formatBadge.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: " + ACCENT + "; font: bold -1");
 
-        // Show "Coming Soon" when date/time are blank
-        boolean comingSoon = m.showDate().isBlank() || m.showTime().isBlank();
+        var hallLabel = muted(m.hall());
+        hallLabel.putClientProperty(FlatClientProperties.STYLE,
+                "foreground: $Label.disabledForeground; font: -1");
+
+        boolean comingSoon = m.comingSoon() || m.showDate().isBlank() || m.showTime().isBlank();
         var showtime = comingSoon
                 ? muted("Coming Soon")
-                : muted(m.showDate() + "  \u00B7  " + m.showTime()); // ·
+                : muted(m.showDate() + "  \u00B7  " + m.showTime());
+        showtime.putClientProperty(FlatClientProperties.STYLE,
+                "foreground: $Label.disabledForeground; font: -1");
 
-        var priceLabel = comingSoon
-                ? muted("\u20B1 TBA")
-                : new JLabel("\u20B1 " + m.price());
-        if (!comingSoon)
+        var info = new JPanel();
+        info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
+        info.setOpaque(false);
+        info.setBorder(new EmptyBorder(10, 0, 6, 0));
+        for (var c : new JComponent[]{ titleLabel, formatBadge, hallLabel, showtime }) {
+            c.setAlignmentX(Component.LEFT_ALIGNMENT);
+            c.setMaximumSize(new Dimension(POSTER_W, c.getPreferredSize().height));
+            info.add(c);
+            info.add(Box.createVerticalStrut(3));
+        }
+
+        if (m.description() != null && !m.description().isBlank()) {
+            var descLabel = muted(truncate(m.description(), 46));
+            descLabel.putClientProperty(FlatClientProperties.STYLE,
+                    "foreground: $Label.disabledForeground; font: -1");
+            descLabel.setToolTipText(m.description());
+            descLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            descLabel.setMaximumSize(new Dimension(POSTER_W, descLabel.getPreferredSize().height));
+            info.add(Box.createVerticalStrut(2));
+            info.add(descLabel);
+        }
+
+        // ---- Bottom price + action button ----------------------------------
+        var priceLabel = (comingSoon && m.price() <= 0)
+                ? muted(PESO + " TBA")
+                : new JLabel(String.format("%s%.2f", PESO, m.price()));
+        if (!(comingSoon && m.price() <= 0)) {
             priceLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold");
+        }
+        priceLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        // ---- Select button (disabled for Coming Soon movies) ---------------
         var select = new JButton(comingSoon ? "Coming Soon" : "Select");
         select.putClientProperty(FlatClientProperties.STYLE,
                 "background: " + ACCENT + "; foreground: #FFFFFF; margin: 8,0,8,0");
         select.setEnabled(!comingSoon);
         select.addActionListener(e -> onSelectMovie(m));
-
-        // ---- Assemble info column ------------------------------------------
-        var info = new JPanel();
-        info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-        info.setOpaque(false);
-        info.setBorder(new EmptyBorder(10, 0, 0, 0));
-        for (var c : new JComponent[]{ titleLabel, formatBadge, showtime, priceLabel }) {
-            c.setAlignmentX(Component.LEFT_ALIGNMENT);
-            info.add(c);
-            info.add(Box.createVerticalStrut(4));
-        }
         select.setAlignmentX(Component.LEFT_ALIGNMENT);
         select.setMaximumSize(new Dimension(Integer.MAX_VALUE, select.getPreferredSize().height));
-        info.add(Box.createVerticalStrut(6));
-        info.add(select);
+
+        var bottom = new JPanel();
+        bottom.setLayout(new BoxLayout(bottom, BoxLayout.Y_AXIS));
+        bottom.setOpaque(false);
+        bottom.add(priceLabel);
+        bottom.add(Box.createVerticalStrut(6));
+        bottom.add(select);
 
         // ---- Card shell ----------------------------------------------------
         var card = new JPanel(new BorderLayout());
-        card.setPreferredSize(new Dimension(172, 370));
         card.setBorder(new FlatLineBorder(
                 new Insets(16, 16, 16, 16),
                 UIManager.getColor("Component.borderColor"), 1, ARC));
         card.add(poster, BorderLayout.NORTH);
         card.add(info,   BorderLayout.CENTER);
+        card.add(bottom, BorderLayout.SOUTH);
+        int cardH = Math.max(456, card.getPreferredSize().height);
+        card.setPreferredSize(new Dimension(CARD_W, cardH));
         return card;
+    }
+
+    /**
+     * Loads and center-crops/scales a poster file into an exact 2:3 rounded
+     * {@link ImageIcon}.
+     */
+    private static ImageIcon loadPosterIcon(String posterPath, int targetW, int targetH) {
+        if (posterPath == null || posterPath.isBlank())
+            return null;
+
+        File file = resolvePosterFile(posterPath);
+        if (file == null)
+            return null;
+
+        try {
+            BufferedImage src = ImageIO.read(file);
+            if (src == null)
+                return null;
+
+            double targetRatio = (double) targetW / targetH;
+            double srcRatio = (double) src.getWidth() / src.getHeight();
+            int sx = 0, sy = 0, sw = src.getWidth(), sh = src.getHeight();
+            if (srcRatio > targetRatio) {
+                sw = (int) Math.round(src.getHeight() * targetRatio);
+                sx = (src.getWidth() - sw) / 2;
+            } else if (srcRatio < targetRatio) {
+                sh = (int) Math.round(src.getWidth() / targetRatio);
+                sy = (src.getHeight() - sh) / 2;
+            }
+
+            BufferedImage scaled = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g2 = scaled.createGraphics();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g2.setClip(new RoundRectangle2D.Float(0, 0, targetW, targetH, ARC, ARC));
+            g2.drawImage(src, 0, 0, targetW, targetH, sx, sy, sx + sw, sy + sh, null);
+            g2.dispose();
+
+            return new ImageIcon(scaled);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static File resolvePosterFile(String posterPath) {
+        File direct = new File(posterPath);
+        if (direct.isFile())
+            return direct;
+
+        File inAssets = new File("src" + File.separator + "assets" + File.separator + "posters",
+                direct.getName());
+        return inAssets.isFile() ? inAssets : null;
+    }
+
+    private static String truncate(String text, int maxLen) {
+        String clean = text.replaceAll("\\s+", " ").trim();
+        return clean.length() <= maxLen ? clean : clean.substring(0, maxLen - 1) + "\u2026";
     }
 
     // =========================================================================
     // Actions
     // =========================================================================
 
-    private void onSelectMovie(MovieData m) {
-        // TODO: new SeatSelectorScreen(m).setVisible(true); dispose();
-        System.out.println("Selected movie: " + m.title());
+
+    private void onSelectMovie(Movie m) {
+        // TODO: new SeatSelectorScreen(currentUser, m).setVisible(true); dispose();
+        String synopsis = (m.description() == null || m.description().isBlank())
+                ? "No description provided."
+                : m.description();
+        String details = String.format(
+                "%s%nFormat: %s  |  Hall: %s%nSchedule: %s at %s%nPrice: %s%.2f%n%n%s%n%n(Seat selector screen not implemented yet.)",
+                m.title(), m.format(), m.hall(), m.showDate(), m.showTime(), PESO, m.price(), synopsis);
+        ImageIcon preview = loadPosterIcon(m.posterPath(), 120, 180);
+        JOptionPane.showMessageDialog(this, details, m.title(), JOptionPane.INFORMATION_MESSAGE, preview);
     }
 
     private void onBack() {
-        new HomeScreen().setVisible(true);
+        new HomeScreen(currentUser).setVisible(true);
         dispose();
     }
 
     // =========================================================================
-    // Temporary data carrier — swap out for your DB model/entity when ready.
-    // Field names intentionally match the AdminPanel "Add Movie" dialog.
-    // =========================================================================
-
-    /**
-     * Lightweight placeholder DTO used until the real model layer is built.
-     *
-     * @param title      Movie title
-     * @param format     "Regular" | "Large Screen Format" | "Director's Club"
-     * @param showDate   "YYYY-MM-DD", or blank for Coming Soon
-     * @param showTime   "HH:mm", or blank for Coming Soon
-     * @param price      Numeric string, e.g. "250.00"
-     * @param posterPath File / resource path to poster image, or null
-     */
-    public record MovieData(
-            String title,
-            String format,
-            String showDate,
-            String showTime,
-            String price,
-            String posterPath
-    ) {}
-
-    // =========================================================================
-    // Standalone visual test — launches showing the empty state
+    // Standalone visual test — loads current movies from cinema.db
     // =========================================================================
 
     public static void main(String[] args) {
+        Database.init();
         installTheme();
         SwingUtilities.invokeLater(() -> new MovieSelectionScreen().setVisible(true));
     }
 
     // =========================================================================
-    // WrapLayout — FlowLayout that wraps correctly inside a JScrollPane.
-    // Standard Swing FlowLayout ignores the viewport width; this one doesn't.
+    // Scrollable wrapping grid inside a JScrollPane
     // =========================================================================
+
+    private static class ScrollableWrapPanel extends JPanel implements Scrollable {
+
+        ScrollableWrapPanel(int align, int hgap, int vgap) {
+            super(new WrapLayout(align, hgap, vgap));
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return 16;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return 64;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return false;
+        }
+    }
 
     private static class WrapLayout extends FlowLayout {
 
@@ -315,34 +453,40 @@ public class MovieSelectionScreen extends JFrame {
 
         private Dimension layoutSize(Container target, boolean preferred) {
             synchronized (target.getTreeLock()) {
-                int targetWidth = target.getSize().width;
-                if (targetWidth == 0) targetWidth = Integer.MAX_VALUE;
+                int targetWidth = target.getWidth();
+                if (targetWidth == 0 && target.getParent() != null) {
+                    targetWidth = target.getParent().getWidth();
+                }
+                if (targetWidth == 0)
+                    targetWidth = Integer.MAX_VALUE;
 
-                Insets insets   = target.getInsets();
-                int    hgap     = getHgap();
-                int    vgap     = getVgap();
-                int    maxWidth = targetWidth - (insets.left + insets.right + hgap * 2);
+                Insets insets = target.getInsets();
+                int hgap = getHgap();
+                int vgap = getVgap();
+                int maxWidth = targetWidth - (insets.left + insets.right + hgap * 2);
 
                 int width = 0, height = 0, rowWidth = 0, rowHeight = 0;
 
                 for (int i = 0, n = target.getComponentCount(); i < n; i++) {
                     Component m = target.getComponent(i);
-                    if (!m.isVisible()) continue;
+                    if (!m.isVisible())
+                        continue;
 
                     Dimension d = preferred ? m.getPreferredSize() : m.getMinimumSize();
 
                     if (rowWidth + d.width > maxWidth && rowWidth > 0) {
-                        width     = Math.max(width, rowWidth);
-                        height   += rowHeight + vgap;
-                        rowWidth  = 0;
+                        width = Math.max(width, rowWidth);
+                        height += rowHeight + vgap;
+                        rowWidth = 0;
                         rowHeight = 0;
                     }
-                    if (rowWidth != 0) rowWidth += hgap;
-                    rowWidth  += d.width;
-                    rowHeight  = Math.max(rowHeight, d.height);
+                    if (rowWidth != 0)
+                        rowWidth += hgap;
+                    rowWidth += d.width;
+                    rowHeight = Math.max(rowHeight, d.height);
                 }
 
-                width   = Math.max(width, rowWidth);
+                width = Math.max(width, rowWidth);
                 height += rowHeight + insets.top + insets.bottom + vgap * 2;
                 return new Dimension(width, height);
             }

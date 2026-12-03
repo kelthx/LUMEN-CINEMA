@@ -1,0 +1,701 @@
+package db;
+
+import model.Account;
+import model.Booking;
+import model.Movie;
+
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+
+/**
+ * SQLite database setup and data access layer for Lumen Cinema.
+ */
+public final class Database {
+
+    public static final String ROLE_USER = "USER";
+    public static final String ROLE_ADMIN = "ADMIN";
+
+    public static final String BOOKING_QUEUED = "QUEUED";
+    public static final String BOOKING_PAID = "PAID";
+    public static final String BOOKING_CANCELLED = "CANCELLED";
+
+    // Default seeded credentials
+    public static final String DEFAULT_ADMIN_USERNAME = "admin";
+    public static final String DEFAULT_ADMIN_PASSWORD = "admin123";
+    public static final String DEFAULT_USER_EMAIL = "user@lumencinema.com";
+    public static final String DEFAULT_USER_PASSWORD = "password123";
+
+    private static final String DB_FILE = "cinema.db";
+    private static final String DB_URL = "jdbc:sqlite:" + DB_FILE;
+
+    private static final int PBKDF2_ITERATIONS = 65_536;
+    private static final int PBKDF2_KEY_BITS = 256;
+    private static final SecureRandom RNG = new SecureRandom();
+
+    private static volatile boolean initialized = false;
+
+    private Database() {}
+
+    /** Aggregated ticket, revenue, and discount totals for one reporting window. */
+    public record PeriodStats(int tickets, double revenue, double discounts) {}
+
+    /** Sales dashboard metrics for Today, This Week, This Month, and This Year. */
+    public record SalesSummary(PeriodStats today, PeriodStats week, PeriodStats month, PeriodStats year) {}
+
+    /**
+     * Ensures {@code cinema.db} exists, creates all schema tables if absent,
+     * and seeds the default user and admin credentials when missing.
+     */
+    public static synchronized void init() {
+        if (initialized) return;
+
+        try (Connection conn = rawConnect(); Statement st = conn.createStatement()) {
+            st.execute("""
+                    CREATE TABLE IF NOT EXISTS accounts (
+                        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                        serial_no     TEXT NOT NULL UNIQUE,
+                        first_name    TEXT NOT NULL,
+                        last_name     TEXT NOT NULL,
+                        identifier    TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                        password_hash TEXT NOT NULL,
+                        role          TEXT NOT NULL CHECK (role IN ('USER', 'ADMIN')),
+                        created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+                    )
+                    """);
+
+            st.execute("""
+                    CREATE TABLE IF NOT EXISTS movies (
+                        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                        title          TEXT NOT NULL,
+                        description    TEXT NOT NULL DEFAULT '',
+                        poster_path    TEXT NOT NULL DEFAULT '',
+                        format         TEXT NOT NULL,
+                        hall           TEXT NOT NULL,
+                        show_date      TEXT NOT NULL DEFAULT '',
+                        show_time      TEXT NOT NULL DEFAULT '',
+                        price          REAL NOT NULL DEFAULT 0,
+                        is_coming_soon INTEGER NOT NULL DEFAULT 0,
+                        seats_sold     INTEGER NOT NULL DEFAULT 0,
+                        created_at     TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+                    )
+                    """);
+
+            st.execute("""
+                    CREATE TABLE IF NOT EXISTS bookings (
+                        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                        code           TEXT NOT NULL UNIQUE,
+                        account_id     INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                        movie_id       INTEGER NOT NULL REFERENCES movies(id) ON DELETE CASCADE,
+                        seats          TEXT NOT NULL,
+                        ticket_types   TEXT NOT NULL DEFAULT '',
+                        seat_count     INTEGER NOT NULL DEFAULT 1,
+                        snacks         TEXT NOT NULL DEFAULT '',
+                        discount       REAL NOT NULL DEFAULT 0,
+                        total          REAL NOT NULL DEFAULT 0,
+                        payment_method TEXT NOT NULL DEFAULT '',
+                        payment_fee    REAL NOT NULL DEFAULT 0,
+                        status         TEXT NOT NULL CHECK (status IN ('QUEUED', 'PAID', 'CANCELLED')) DEFAULT 'QUEUED',
+                        sold_at        TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+                    )
+                    """);
+
+            seedDefaultAccounts(conn);
+            initialized = true;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to initialize SQLite database: " + DB_FILE, e);
+        }
+    }
+
+    private static Connection rawConnect() throws SQLException {
+        Connection conn = DriverManager.getConnection(DB_URL);
+        try (Statement st = conn.createStatement()) {
+            st.execute("PRAGMA foreign_keys = ON");
+            st.execute("PRAGMA busy_timeout = 5000");
+        }
+        return conn;
+    }
+
+    private static Connection connect() throws SQLException {
+        if (!initialized) init();
+        return rawConnect();
+    }
+
+    private static void seedDefaultAccounts(Connection conn) throws SQLException {
+        if (countAccountsByRole(conn, ROLE_ADMIN) == 0) {
+            insertAccount(conn, "ADM-00001", "System", "Admin",
+                    DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD.toCharArray(), ROLE_ADMIN);
+        }
+        if (countAccountsByRole(conn, ROLE_USER) == 0) {
+            insertAccount(conn, "USR-00001", "Juan", "Dela Cruz",
+                    DEFAULT_USER_EMAIL, DEFAULT_USER_PASSWORD.toCharArray(), ROLE_USER);
+        }
+    }
+
+    private static int countAccountsByRole(Connection conn, String role) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM accounts WHERE role = ?")) {
+            ps.setString(1, role);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
+    private static Account insertAccount(
+            Connection conn,
+            String serialNo,
+            String firstName,
+            String lastName,
+            String identifier,
+            char[] password,
+            String role
+    ) throws SQLException {
+        String sql = """
+                INSERT INTO accounts (serial_no, first_name, last_name, identifier, password_hash, role)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """;
+        String hash = hashPassword(password);
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, serialNo);
+            ps.setString(2, firstName.trim());
+            ps.setString(3, lastName.trim());
+            ps.setString(4, identifier.trim());
+            ps.setString(5, hash);
+            ps.setString(6, role);
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                int id = keys.next() ? keys.getInt(1) : 0;
+                return new Account(id, serialNo, firstName.trim(), lastName.trim(), identifier.trim(), role);
+            }
+        }
+    }
+
+    // =========================================================================
+    // Accounts & Authentication
+    // =========================================================================
+
+    /**
+     * Authenticates an account for the given role ({@link #ROLE_USER} or {@link #ROLE_ADMIN}).
+     *
+     * @return the matching {@link Account}, or {@code null} if credentials are invalid
+     */
+    public static Account authenticate(String identifier, char[] password, String role) {
+        if (identifier == null || identifier.isBlank() || password == null || password.length == 0) {
+            return null;
+        }
+        String sql = """
+                SELECT id, serial_no, first_name, last_name, identifier, password_hash, role
+                FROM accounts
+                WHERE identifier = ? COLLATE NOCASE AND role = ?
+                """;
+        try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, identifier.trim());
+            ps.setString(2, role);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return null;
+                String storedHash = rs.getString("password_hash");
+                if (!verifyPassword(password, storedHash)) return null;
+                return mapAccount(rs);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to authenticate account", e);
+        }
+    }
+
+    /**
+     * Registers a new kiosk user account with a generated {@code USR-XXXXX} serial number.
+     *
+     * @throws IllegalArgumentException if the email is already registered
+     */
+    public static Account createUserAccount(String firstName, String lastName, String email, char[] password) {
+        String cleanEmail = email.trim();
+        try (Connection conn = connect()) {
+            conn.setAutoCommit(false);
+            try {
+                try (PreparedStatement check = conn.prepareStatement(
+                        "SELECT 1 FROM accounts WHERE identifier = ? COLLATE NOCASE")) {
+                    check.setString(1, cleanEmail);
+                    try (ResultSet rs = check.executeQuery()) {
+                        if (rs.next()) {
+                            throw new IllegalArgumentException("An account with this email already exists.");
+                        }
+                    }
+                }
+
+                String serial = generateSerialNo(conn, ROLE_USER);
+                Account created = insertAccount(conn, serial, firstName, lastName, cleanEmail, password, ROLE_USER);
+                conn.commit();
+                return created;
+            } catch (RuntimeException | SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to create user account", e);
+        }
+    }
+
+    /**
+     * Returns the first account matching {@code role} (used when running standalone screen previews).
+     */
+    public static Account getDefaultAccountByRole(String role) {
+        String sql = """
+                SELECT id, serial_no, first_name, last_name, identifier, role
+                FROM accounts
+                WHERE role = ?
+                ORDER BY id ASC
+                LIMIT 1
+                """;
+        try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, role);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? mapAccount(rs) : null;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to load default account", e);
+        }
+    }
+
+    /**
+     * Lists accounts matching an optional search term across serial number, name, and email/username.
+     */
+    public static List<Account> getAccounts(String search) {
+        String query = search == null ? "" : search.trim();
+        boolean hasFilter = !query.isEmpty();
+        String sql = hasFilter
+                ? """
+                  SELECT id, serial_no, first_name, last_name, identifier, role
+                  FROM accounts
+                  WHERE serial_no LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR identifier LIKE ?
+                  ORDER BY id ASC
+                  """
+                : """
+                  SELECT id, serial_no, first_name, last_name, identifier, role
+                  FROM accounts
+                  ORDER BY id ASC
+                  """;
+
+        List<Account> list = new ArrayList<>();
+        try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (hasFilter) {
+                String pattern = "%" + query + "%";
+                for (int i = 1; i <= 4; i++) ps.setString(i, pattern);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) list.add(mapAccount(rs));
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to query accounts", e);
+        }
+        return list;
+    }
+
+    /**
+     * Returns total, admin, and user account counts: {@code [total, admins, users]}.
+     */
+    public static int[] getAccountCounts() {
+        String sql = """
+                SELECT COUNT(*) AS total,
+                       COALESCE(SUM(CASE WHEN role = 'ADMIN' THEN 1 ELSE 0 END), 0) AS admins,
+                       COALESCE(SUM(CASE WHEN role = 'USER' THEN 1 ELSE 0 END), 0) AS users
+                FROM accounts
+                """;
+        try (Connection conn = connect();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            if (rs.next()) {
+                return new int[]{rs.getInt("total"), rs.getInt("admins"), rs.getInt("users")};
+            }
+            return new int[]{0, 0, 0};
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to count accounts", e);
+        }
+    }
+
+    private static String generateSerialNo(Connection conn, String role) throws SQLException {
+        String prefix = ROLE_ADMIN.equals(role) ? "ADM" : "USR";
+        int max = 0;
+        try (PreparedStatement ps = conn.prepareStatement("SELECT serial_no FROM accounts WHERE serial_no LIKE ?")) {
+            ps.setString(1, prefix + "-%");
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String s = rs.getString(1);
+                    int dash = s.indexOf('-');
+                    if (dash >= 0 && dash + 1 < s.length()) {
+                        try {
+                            int num = Integer.parseInt(s.substring(dash + 1));
+                            if (num > max) max = num;
+                        } catch (NumberFormatException ignored) {
+                            // Ignore manually formatted serials
+                        }
+                    }
+                }
+            }
+        }
+        return String.format("%s-%05d", prefix, max + 1);
+    }
+
+    private static Account mapAccount(ResultSet rs) throws SQLException {
+        return new Account(
+                rs.getInt("id"),
+                rs.getString("serial_no"),
+                rs.getString("first_name"),
+                rs.getString("last_name"),
+                rs.getString("identifier"),
+                rs.getString("role")
+        );
+    }
+
+    // =========================================================================
+    // Movies & Schedule
+    // =========================================================================
+
+    public static Movie addMovie(
+            String title,
+            String description,
+            String posterPath,
+            String format,
+            String hall,
+            String showDate,
+            String showTime,
+            double price,
+            boolean comingSoon
+    ) {
+        String sql = """
+                INSERT INTO movies
+                    (title, description, poster_path, format, hall, show_date, show_time, price, is_coming_soon)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        String cleanTitle = title.trim();
+        String cleanDesc = description == null ? "" : description.trim();
+        String cleanPoster = posterPath == null ? "" : posterPath.trim();
+        String cleanDate = comingSoon || showDate == null ? "" : showDate.trim();
+        String cleanTime = comingSoon || showTime == null ? "" : showTime.trim();
+
+        try (Connection conn = connect();
+             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, cleanTitle);
+            ps.setString(2, cleanDesc);
+            ps.setString(3, cleanPoster);
+            ps.setString(4, format);
+            ps.setString(5, hall);
+            ps.setString(6, cleanDate);
+            ps.setString(7, cleanTime);
+            ps.setDouble(8, price);
+            ps.setInt(9, comingSoon ? 1 : 0);
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                int id = keys.next() ? keys.getInt(1) : 0;
+                return new Movie(id, cleanTitle, cleanDesc, cleanPoster, format, hall,
+                        cleanDate, cleanTime, price, comingSoon, 0);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to add movie", e);
+        }
+    }
+
+    public static void updateMovie(
+            int id,
+            String title,
+            String description,
+            String posterPath,
+            String format,
+            String hall,
+            String showDate,
+            String showTime,
+            double price,
+            boolean comingSoon
+    ) {
+        String sql = """
+                UPDATE movies
+                SET title = ?, description = ?, poster_path = ?, format = ?, hall = ?,
+                    show_date = ?, show_time = ?, price = ?, is_coming_soon = ?
+                WHERE id = ?
+                """;
+        String cleanDate = comingSoon || showDate == null ? "" : showDate.trim();
+        String cleanTime = comingSoon || showTime == null ? "" : showTime.trim();
+
+        try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, title.trim());
+            ps.setString(2, description == null ? "" : description.trim());
+            ps.setString(3, posterPath == null ? "" : posterPath.trim());
+            ps.setString(4, format);
+            ps.setString(5, hall);
+            ps.setString(6, cleanDate);
+            ps.setString(7, cleanTime);
+            ps.setDouble(8, price);
+            ps.setInt(9, comingSoon ? 1 : 0);
+            ps.setInt(10, id);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update movie", e);
+        }
+    }
+
+    public static void deleteMovie(int id) {
+        try (Connection conn = connect();
+             PreparedStatement ps = conn.prepareStatement("DELETE FROM movies WHERE id = ?")) {
+            ps.setInt(1, id);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to delete movie", e);
+        }
+    }
+
+    public static List<Movie> getAllMovies() {
+        String sql = """
+                SELECT id, title, description, poster_path, format, hall,
+                       show_date, show_time, price, is_coming_soon, seats_sold
+                FROM movies
+                ORDER BY is_coming_soon ASC, show_date ASC, show_time ASC, id DESC
+                """;
+        List<Movie> list = new ArrayList<>();
+        try (Connection conn = connect();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            while (rs.next()) {
+                list.add(new Movie(
+                        rs.getInt("id"),
+                        rs.getString("title"),
+                        rs.getString("description"),
+                        rs.getString("poster_path"),
+                        rs.getString("format"),
+                        rs.getString("hall"),
+                        rs.getString("show_date"),
+                        rs.getString("show_time"),
+                        rs.getDouble("price"),
+                        rs.getInt("is_coming_soon") == 1,
+                        rs.getInt("seats_sold")
+                ));
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to load movies", e);
+        }
+        return list;
+    }
+
+    // =========================================================================
+    // Bookings & Sales
+    // =========================================================================
+
+    public static List<Booking> getBookings(
+            String status,
+            String codeFilter,
+            Integer day,
+            Integer month,
+            Integer year
+    ) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT b.id, b.code, b.account_id, a.serial_no,
+                       (a.first_name || ' ' || a.last_name) AS customer_name,
+                       b.movie_id, m.title AS movie_title, m.show_date, m.show_time, m.hall, m.format,
+                       b.seats, b.ticket_types, b.seat_count, b.snacks,
+                       b.discount, b.total, b.payment_method, b.payment_fee,
+                       b.status, b.sold_at
+                FROM bookings b
+                JOIN accounts a ON a.id = b.account_id
+                JOIN movies m   ON m.id = b.movie_id
+                WHERE b.status = ?
+                """);
+        boolean hasCode = codeFilter != null && !codeFilter.isBlank();
+        if (hasCode) {
+            sql.append(" AND b.code LIKE ? ");
+        }
+        sql.append(" ORDER BY b.sold_at DESC, b.id DESC");
+
+        List<Booking> list = new ArrayList<>();
+        try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            ps.setString(1, status);
+            if (hasCode) {
+                ps.setString(2, "%" + codeFilter.trim() + "%");
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Booking b = mapBooking(rs);
+                    if (matchesDateFilter(b.soldAt(), day, month, year)) {
+                        list.add(b);
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to load bookings", e);
+        }
+        return list;
+    }
+
+    public static List<Booking> getBookingsByAccount(int accountId) {
+        String sql = """
+                SELECT b.id, b.code, b.account_id, a.serial_no,
+                       (a.first_name || ' ' || a.last_name) AS customer_name,
+                       b.movie_id, m.title AS movie_title, m.show_date, m.show_time, m.hall, m.format,
+                       b.seats, b.ticket_types, b.seat_count, b.snacks,
+                       b.discount, b.total, b.payment_method, b.payment_fee,
+                       b.status, b.sold_at
+                FROM bookings b
+                JOIN accounts a ON a.id = b.account_id
+                JOIN movies m   ON m.id = b.movie_id
+                WHERE b.account_id = ?
+                ORDER BY b.sold_at DESC, b.id DESC
+                """;
+        List<Booking> list = new ArrayList<>();
+        try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, accountId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) list.add(mapBooking(rs));
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to load account bookings", e);
+        }
+        return list;
+    }
+
+    public static void updateBookingStatus(int bookingId, String newStatus) {
+        String sql = "UPDATE bookings SET status = ?, sold_at = datetime('now', 'localtime') WHERE id = ?";
+        try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, newStatus);
+            ps.setInt(2, bookingId);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update booking status", e);
+        }
+    }
+
+    public static SalesSummary getSalesSummary() {
+        List<Booking> paid = getBookings(BOOKING_PAID, null, null, null, null);
+        LocalDate now = LocalDate.now();
+        LocalDate weekStart = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate weekEnd = weekStart.plusDays(6);
+
+        int tTickets = 0, wTickets = 0, mTickets = 0, yTickets = 0;
+        double tRev = 0, wRev = 0, mRev = 0, yRev = 0;
+        double tDisc = 0, wDisc = 0, mDisc = 0, yDisc = 0;
+
+        for (Booking b : paid) {
+            LocalDate d = parseSoldDate(b.soldAt());
+            if (d == null) continue;
+            if (d.equals(now)) {
+                tTickets += b.seatCount();
+                tRev += b.total();
+                tDisc += b.discount();
+            }
+            if (!d.isBefore(weekStart) && !d.isAfter(weekEnd)) {
+                wTickets += b.seatCount();
+                wRev += b.total();
+                wDisc += b.discount();
+            }
+            if (d.getYear() == now.getYear() && d.getMonth() == now.getMonth()) {
+                mTickets += b.seatCount();
+                mRev += b.total();
+                mDisc += b.discount();
+            }
+            if (d.getYear() == now.getYear()) {
+                yTickets += b.seatCount();
+                yRev += b.total();
+                yDisc += b.discount();
+            }
+        }
+
+        return new SalesSummary(
+                new PeriodStats(tTickets, tRev, tDisc),
+                new PeriodStats(wTickets, wRev, wDisc),
+                new PeriodStats(mTickets, mRev, mDisc),
+                new PeriodStats(yTickets, yRev, yDisc)
+        );
+    }
+
+    private static Booking mapBooking(ResultSet rs) throws SQLException {
+        return new Booking(
+                rs.getInt("id"),
+                rs.getString("code"),
+                rs.getInt("account_id"),
+                rs.getString("serial_no"),
+                rs.getString("customer_name"),
+                rs.getInt("movie_id"),
+                rs.getString("movie_title"),
+                rs.getString("show_date"),
+                rs.getString("show_time"),
+                rs.getString("hall"),
+                rs.getString("format"),
+                rs.getString("seats"),
+                rs.getString("ticket_types"),
+                rs.getInt("seat_count"),
+                rs.getString("snacks"),
+                rs.getDouble("discount"),
+                rs.getDouble("total"),
+                rs.getString("payment_method"),
+                rs.getDouble("payment_fee"),
+                rs.getString("status"),
+                rs.getString("sold_at")
+        );
+    }
+
+    private static boolean matchesDateFilter(String soldAt, Integer day, Integer month, Integer year) {
+        if (day == null && month == null && year == null) return true;
+        LocalDate d = parseSoldDate(soldAt);
+        if (d == null) return false;
+        if (day != null && d.getDayOfMonth() != day) return false;
+        if (month != null && d.getMonthValue() != month) return false;
+        if (year != null && d.getYear() != year) return false;
+        return true;
+    }
+
+    private static LocalDate parseSoldDate(String soldAt) {
+        if (soldAt == null || soldAt.length() < 10) return null;
+        try {
+            return LocalDate.parse(soldAt.substring(0, 10));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    // =========================================================================
+    // Password Hashing (PBKDF2WithHmacSHA256)
+    // =========================================================================
+
+    private static String hashPassword(char[] password) {
+        byte[] salt = new byte[16];
+        RNG.nextBytes(salt);
+        byte[] hash = pbkdf2(password, salt);
+        Base64.Encoder enc = Base64.getEncoder();
+        return enc.encodeToString(salt) + ":" + enc.encodeToString(hash);
+    }
+
+    private static boolean verifyPassword(char[] password, String stored) {
+        if (stored == null) return false;
+        int sep = stored.indexOf(':');
+        if (sep <= 0) return false;
+        try {
+            Base64.Decoder dec = Base64.getDecoder();
+            byte[] salt = dec.decode(stored.substring(0, sep));
+            byte[] expected = dec.decode(stored.substring(sep + 1));
+            byte[] actual = pbkdf2(password, salt);
+            return MessageDigest.isEqual(expected, actual);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static byte[] pbkdf2(char[] password, byte[] salt) {
+        try {
+            PBEKeySpec spec = new PBEKeySpec(password, salt, PBKDF2_ITERATIONS, PBKDF2_KEY_BITS);
+            SecretKeyFactory skf = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+            return skf.generateSecret(spec).getEncoded();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Password hashing unavailable", e);
+        }
+    }
+}
