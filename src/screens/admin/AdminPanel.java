@@ -18,6 +18,7 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.QuadCurve2D;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,8 +30,11 @@ import java.time.Year;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Admin Panel: Queued, Schedule, Sales, Users. Requires FlatLaf
@@ -87,13 +91,13 @@ public class AdminPanel extends JFrame {
 
     // ---- Session & table backing data ---------------------------------------
     private final Account currentAdmin;
+    private List<Movie> queuedMovies = List.of();
     private List<Movie> scheduleMovies = List.of();
-    private List<Booking> queuedBookings = List.of();
 
     // ---- Table models -------------------------------------------------------
-    private final DefaultTableModel queuedModel = model("Code", "Customer", "Movie", "Date", "Time", "Seats",
-            "Total", "Queued At");
-    private final DefaultTableModel scheduleModel = model("Movie", "Date", "Time", "Hall", "Format", "Price",
+    private final DefaultTableModel queuedModel = model("Movie", "Status", "Show Date", "Show Time",
+            "Open At", "Hall", "Format", "Price", "Blocked Seats");
+    private final DefaultTableModel scheduleModel = model("Movie", "Status", "Date", "Time", "Hall", "Format", "Price",
             "Seats Sold");
     private final DefaultTableModel salesModel = model("Code", "Movie", "Show Date", "Time", "Seats", "Types", "Snacks",
             "Discount", "Total", "Payment", "Payment Fee", "Sold At");
@@ -105,7 +109,7 @@ public class AdminPanel extends JFrame {
     // ---- Filters & dynamic labels -------------------------------------------
     private final JTextField userSearch = padded(new JTextField(24));
     private final JLabel usersFooter = muted("0 accounts \u00B7 0 admins \u00B7 0 users");
-    private final JLabel queuedFooter = muted("0 queued bookings");
+    private final JLabel queuedFooter = muted("0 movies");
 
     private final JTextField salesCode = padded(new JTextField(10));
     private final JComboBox<String> dayBox = new JComboBox<>(days());
@@ -230,40 +234,37 @@ public class AdminPanel extends JFrame {
 
     private JPanel queuedPage() {
         queuedTable = createTable(queuedModel);
-        var confirm = primary("Confirm Payment");
-        confirm.addActionListener(e -> onUpdateQueuedBooking(Database.BOOKING_PAID));
-        var cancel = padded(new JButton("Cancel Booking"));
-        cancel.addActionListener(e -> onUpdateQueuedBooking(Database.BOOKING_CANCELLED));
+        queuedTable.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2 && queuedTable.getSelectedRow() >= 0) {
+                    onEditMovie();
+                }
+            }
+        });
+
+        var edit = primary("Edit Movie");
+        edit.addActionListener(e -> onEditMovie());
         var refresh = padded(new JButton("Refresh"));
         refresh.addActionListener(e -> refreshQueued());
 
         return page("Queued",
                 null,
                 wrapTable(queuedTable),
-                row(10, confirm, cancel, refresh, queuedFooter));
+                row(10, edit, refresh, queuedFooter));
     }
 
     private JPanel schedulePage() {
         scheduleTable = createTable(scheduleModel);
-        scheduleTable.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2 && scheduleTable.getSelectedRow() >= 0) {
-                    onEditMovie();
-                }
-            }
-        });
 
         var add = primary("+ Add Movie");
         add.addActionListener(e -> onAddShowtime());
-        var edit = padded(new JButton("Edit"));
-        edit.addActionListener(e -> onEditMovie());
         var delete = padded(new JButton("Delete"));
         delete.addActionListener(e -> onDeleteMovie());
         var refresh = padded(new JButton("Refresh"));
         refresh.addActionListener(e -> refreshSchedule());
 
-        return page("Schedule", null, wrapTable(scheduleTable), row(10, add, edit, delete, refresh));
+        return page("Schedule", null, wrapTable(scheduleTable), row(10, add, delete, refresh));
     }
 
     private JPanel salesPage() {
@@ -368,35 +369,65 @@ public class AdminPanel extends JFrame {
     }
 
     private void refreshQueued() {
-        queuedBookings = Database.getBookings(Database.BOOKING_QUEUED, null, null, null, null);
+        List<Movie> all = new ArrayList<>(Database.getAllMovies());
+        all.sort(Comparator.comparing((Movie m) -> !Database.isMovieComingSoon(m)));
+        queuedMovies = all;
         queuedModel.setRowCount(0);
-        for (Booking b : queuedBookings) {
+
+        int comingSoonOrScheduled = 0;
+        int liveCount = 0;
+
+        for (Movie m : queuedMovies) {
+            boolean comingSoon = Database.isMovieComingSoon(m);
+            if (comingSoon) comingSoonOrScheduled++;
+            else liveCount++;
+
+            String statusText = Database.releaseStatusLabel(m);
+            String showDateText = m.showDate().isBlank() ? "\u2014" : m.showDate();
+            String showTimeText = m.showTime().isBlank() ? "\u2014" : m.showTime();
+            String openAtText = (!m.openDate().isBlank() || !m.openTime().isBlank())
+                    ? (m.openDate() + " " + m.openTime()).trim()
+                    : (m.comingSoon() ? "\u2014" : "Immediate");
+            String priceText = m.price() <= 0
+                    ? "TBA"
+                    : String.format("%s%.2f", PESO, m.price());
+            Set<String> blocked = Database.parseSeatCodes(m.blockedSeats());
+            String blockedText = blocked.isEmpty()
+                    ? "None"
+                    : blocked.size() + " (" + m.blockedSeats() + ")";
+
             queuedModel.addRow(new Object[] {
-                    b.code(),
-                    b.customerName() + " (" + b.accountSerial() + ")",
-                    b.movieTitle(),
-                    b.showDate(),
-                    b.showTime(),
-                    b.seats(),
-                    String.format("%s%.2f", PESO, b.total()),
-                    b.soldAt()
+                    m.title(),
+                    statusText,
+                    showDateText,
+                    showTimeText,
+                    openAtText,
+                    m.hall(),
+                    m.format(),
+                    priceText,
+                    blockedText
             });
         }
-        int n = queuedBookings.size();
-        queuedFooter.setText(n + (n == 1 ? " queued booking" : " queued bookings"));
+
+        queuedFooter.setText(String.format("%d %s \u00B7 %d queued / coming soon \u00B7 %d live",
+                queuedMovies.size(), queuedMovies.size() == 1 ? "movie" : "movies",
+                comingSoonOrScheduled, liveCount));
     }
 
     private void refreshSchedule() {
         scheduleMovies = Database.getAllMovies();
         scheduleModel.setRowCount(0);
         for (Movie m : scheduleMovies) {
-            String dateText = m.comingSoon() ? "Coming Soon" : m.showDate();
-            String timeText = m.comingSoon() ? "\u2014" : m.showTime();
-            String priceText = (m.comingSoon() && m.price() <= 0)
+            boolean noShowtime = m.comingSoon() || m.showDate().isBlank() || m.showTime().isBlank();
+            String statusText = Database.releaseStatusLabel(m);
+            String dateText = noShowtime ? "Coming Soon" : m.showDate();
+            String timeText = noShowtime ? "\u2014" : m.showTime();
+            String priceText = (noShowtime && m.price() <= 0)
                     ? "TBA"
                     : String.format("%s%.2f", PESO, m.price());
             scheduleModel.addRow(new Object[] {
                     m.title(),
+                    statusText,
                     dateText,
                     timeText,
                     m.hall(),
@@ -484,7 +515,7 @@ public class AdminPanel extends JFrame {
     }
 
     private void onEditMovie() {
-        Movie selected = selectedScheduleMovie();
+        Movie selected = selectedQueuedMovie();
         if (selected == null) {
             JOptionPane.showMessageDialog(this, "Select a movie row first.", "Edit Movie",
                     JOptionPane.INFORMATION_MESSAGE);
@@ -508,8 +539,17 @@ public class AdminPanel extends JFrame {
                 JOptionPane.WARNING_MESSAGE);
         if (confirm == JOptionPane.YES_OPTION) {
             Database.deleteMovie(selected.id());
+            refreshQueued();
             refreshSchedule();
         }
+    }
+
+    private Movie selectedQueuedMovie() {
+        int viewRow = queuedTable.getSelectedRow();
+        if (viewRow < 0)
+            return null;
+        int modelRow = queuedTable.convertRowIndexToModel(viewRow);
+        return (modelRow >= 0 && modelRow < queuedMovies.size()) ? queuedMovies.get(modelRow) : null;
     }
 
     private Movie selectedScheduleMovie() {
@@ -518,20 +558,6 @@ public class AdminPanel extends JFrame {
             return null;
         int modelRow = scheduleTable.convertRowIndexToModel(viewRow);
         return (modelRow >= 0 && modelRow < scheduleMovies.size()) ? scheduleMovies.get(modelRow) : null;
-    }
-
-    private void onUpdateQueuedBooking(String newStatus) {
-        int viewRow = queuedTable.getSelectedRow();
-        if (viewRow < 0) {
-            JOptionPane.showMessageDialog(this, "Select a queued booking first.", "Queued Bookings",
-                    JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        int modelRow = queuedTable.convertRowIndexToModel(viewRow);
-        Booking b = queuedBookings.get(modelRow);
-        Database.updateBookingStatus(b.id(), newStatus);
-        refreshQueued();
-        refreshSales();
     }
 
     private void showMovieDialog(Movie existing) {
@@ -604,8 +630,29 @@ public class AdminPanel extends JFrame {
         var time = padded(new JTextField());
         time.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "HH:mm  (optional)");
 
+        var openDate = padded(new JTextField());
+        openDate.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "YYYY-MM-DD (default today)");
+
+        var openTime = padded(new JTextField());
+        openTime.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "HH:mm  (e.g. 12:00)");
+
         var price = padded(new JTextField());
         price.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "0.00");
+
+        Set<String> takenSeats = editing ? Database.getTakenSeats(existing.id()) : Set.of();
+        Set<String> stagedBlockedSeats = editing
+                ? new HashSet<>(Database.getBlockedSeats(existing.id()))
+                : new HashSet<>();
+        var seatsSummaryLabel = muted("");
+        Runnable syncSeatsSummary = () -> {
+            if (stagedBlockedSeats.isEmpty()) {
+                seatsSummaryLabel.setText("Blocked seats: None");
+            } else {
+                List<String> sorted = new ArrayList<>(stagedBlockedSeats);
+                sorted.sort(SEAT_SORT);
+                seatsSummaryLabel.setText("Blocked (" + sorted.size() + "): " + String.join(", ", sorted));
+            }
+        };
 
         if (editing) {
             movieTitle.setText(existing.title());
@@ -614,9 +661,12 @@ public class AdminPanel extends JFrame {
             hall.setSelectedItem(existing.hall());
             date.setText(existing.showDate());
             time.setText(existing.showTime());
+            openDate.setText(existing.openDate());
+            openTime.setText(existing.openTime());
             if (existing.price() > 0) {
                 price.setText(String.format("%.2f", existing.price()));
             }
+            syncSeatsSummary.run();
         }
 
         // ---- Layout ---
@@ -646,16 +696,44 @@ public class AdminPanel extends JFrame {
         addRow(form, g, muted("Show Time"), 10);
         addRow(form, g, time, 6);
 
+        addRow(form, g, pair(muted("Open Date (optional)"), muted("Open Time (optional)")), 12);
+        addRow(form, g, pair(openDate, openTime), 6);
+
         addRow(form, g, muted("Price (" + PESO + ")"), 12);
         addRow(form, g, price, 6);
 
-        form.setPreferredSize(new Dimension(380, form.getPreferredSize().height));
+        if (editing) {
+            var manageSeatsBtn = padded(new JButton("Manage Seats\u2026"));
+            manageSeatsBtn.addActionListener(e -> {
+                String currentTitle = movieTitle.getText().trim().isEmpty()
+                        ? existing.title() : movieTitle.getText().trim();
+                showManageSeatsDialog(
+                        SwingUtilities.getWindowAncestor(form),
+                        currentTitle,
+                        (String) format.getSelectedItem(),
+                        (String) hall.getSelectedItem(),
+                        takenSeats,
+                        stagedBlockedSeats
+                );
+                syncSeatsSummary.run();
+            });
+            addRow(form, g, muted("Seat Management"), 12);
+            addRow(form, g, manageSeatsBtn, 6);
+            addRow(form, g, seatsSummaryLabel, 4);
+        }
+
+        form.setPreferredSize(new Dimension(400, form.getPreferredSize().height));
+        var formScroll = new JScrollPane(form);
+        formScroll.setBorder(null);
+        formScroll.getVerticalScrollBar().setUnitIncrement(16);
+        formScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        formScroll.setPreferredSize(new Dimension(420, Math.min(form.getPreferredSize().height + 6, 560)));
 
         String dialogTitle = editing ? "Edit Movie" : "Add Movie";
         String submitLabel = editing ? "Save Changes" : "Add Movie";
 
         while (true) {
-            int choice = JOptionPane.showOptionDialog(this, form, dialogTitle,
+            int choice = JOptionPane.showOptionDialog(this, formScroll, dialogTitle,
                     JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE, null,
                     new String[]{submitLabel, "Cancel"}, submitLabel);
             if (choice != 0) return;
@@ -697,6 +775,39 @@ public class AdminPanel extends JFrame {
                 }
             }
 
+            String openDateText = openDate.getText().trim();
+            String openTimeText = openTime.getText().trim();
+            boolean hasOpenDate = !openDateText.isEmpty();
+            boolean hasOpenTime = !openTimeText.isEmpty();
+            String normalizedOpenDate = "";
+            String normalizedOpenTime = "";
+            if (hasOpenDate || hasOpenTime) {
+                if (isComingSoon) {
+                    JOptionPane.showMessageDialog(this,
+                            "Set Show Date and Show Time before scheduling a Ticket Open time.",
+                            dialogTitle, JOptionPane.WARNING_MESSAGE);
+                    continue;
+                }
+                try {
+                    normalizedOpenDate = hasOpenDate
+                            ? LocalDate.parse(openDateText).toString()
+                            : LocalDate.now().toString();
+                } catch (DateTimeParseException ex) {
+                    JOptionPane.showMessageDialog(this, "Open Date must be in YYYY-MM-DD format.",
+                            dialogTitle, JOptionPane.WARNING_MESSAGE);
+                    continue;
+                }
+                try {
+                    normalizedOpenTime = hasOpenTime
+                            ? LocalTime.parse(openTimeText, TIME_INPUT).format(TIME_OUT)
+                            : "00:00";
+                } catch (DateTimeParseException ex) {
+                    JOptionPane.showMessageDialog(this, "Open Time must be in HH:mm format (e.g. 12:00).",
+                            dialogTitle, JOptionPane.WARNING_MESSAGE);
+                    continue;
+                }
+            }
+
             double parsedPrice = 0;
             String priceText = price.getText().trim();
             if (!priceText.isEmpty()) {
@@ -720,13 +831,339 @@ public class AdminPanel extends JFrame {
 
             if (editing) {
                 Database.updateMovie(existing.id(), titleText, description.getText(), posterPath,
-                        selectedFormat, selectedHall, dateText, normalizedTime, parsedPrice, isComingSoon);
+                        selectedFormat, selectedHall, dateText, normalizedTime, parsedPrice, isComingSoon,
+                        normalizedOpenDate, normalizedOpenTime);
+                Database.updateBlockedSeats(existing.id(), stagedBlockedSeats);
             } else {
                 Database.addMovie(titleText, description.getText(), posterPath,
-                        selectedFormat, selectedHall, dateText, normalizedTime, parsedPrice, isComingSoon);
+                        selectedFormat, selectedHall, dateText, normalizedTime, parsedPrice, isComingSoon,
+                        normalizedOpenDate, normalizedOpenTime);
             }
+            refreshQueued();
             refreshSchedule();
             return;
+        }
+    }
+
+    private void showManageSeatsDialog(
+            Window owner,
+            String movieTitle,
+            String movieFormat,
+            String movieHall,
+            Set<String> takenSeats,
+            Set<String> targetBlockedSeats
+    ) {
+        Set<String> blockedSeats = new HashSet<>(targetBlockedSeats);
+        boolean directorsClub = "Director's Club".equalsIgnoreCase(movieFormat);
+        int rowCount = directorsClub ? 5 : 8;
+        int colsPerRow = directorsClub ? 8 : 14;
+        int aisleAfter = colsPerRow / 2;
+
+        Window effectiveOwner = owner != null ? owner : this;
+        var dialog = new JDialog(effectiveOwner, "Manage Seats \u2014 " + movieTitle,
+                Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+
+        var headerLeft = new JPanel();
+        headerLeft.setLayout(new BoxLayout(headerLeft, BoxLayout.Y_AXIS));
+        headerLeft.setOpaque(false);
+        var heading = title(movieTitle);
+        var info = muted(movieFormat + " \u00B7 " + movieHall
+                + " \u2014 Click seats to block or unblock (damaged / maintenance)");
+        var countLabel = new JLabel();
+        countLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: #F87171; font: bold");
+        for (var c : new JComponent[] { heading, info, countLabel }) {
+            c.setAlignmentX(Component.LEFT_ALIGNMENT);
+            headerLeft.add(c);
+            headerLeft.add(Box.createVerticalStrut(3));
+        }
+        var header = new JPanel(new BorderLayout());
+        header.setBorder(new EmptyBorder(16, 22, 12, 22));
+        header.add(headerLeft, BorderLayout.CENTER);
+        var headerWrap = new JPanel(new BorderLayout());
+        headerWrap.add(header, BorderLayout.CENTER);
+        headerWrap.add(new JSeparator(), BorderLayout.SOUTH);
+
+        List<AdminSeatButton> allTiles = new ArrayList<>();
+        Runnable syncCount = () -> {
+            if (blockedSeats.isEmpty()) {
+                countLabel.setText("Blocked seats: None");
+            } else {
+                List<String> sorted = new ArrayList<>(blockedSeats);
+                sorted.sort(SEAT_SORT);
+                countLabel.setText("Blocked seats (" + sorted.size() + "): " + String.join(", ", sorted));
+            }
+        };
+
+        boolean spacious = colsPerRow <= 8;
+        int seatW = spacious ? 44 : 34;
+        int seatH = spacious ? 38 : 32;
+        int gapX = spacious ? 10 : 6;
+        int gapY = spacious ? 9 : 6;
+        int aisleW = spacious ? 26 : 20;
+
+        var rowsPanel = new JPanel();
+        rowsPanel.setLayout(new BoxLayout(rowsPanel, BoxLayout.Y_AXIS));
+        rowsPanel.setOpaque(false);
+
+        for (int r = 0; r < rowCount; r++) {
+            char rowChar = (char) ('A' + r);
+            var rowPanel = new JPanel();
+            rowPanel.setLayout(new BoxLayout(rowPanel, BoxLayout.X_AXIS));
+            rowPanel.setOpaque(false);
+            rowPanel.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+            rowPanel.add(seatRowLabel(rowChar));
+            rowPanel.add(Box.createHorizontalStrut(12));
+
+            for (int c = 1; c <= colsPerRow; c++) {
+                String code = rowChar + String.valueOf(c);
+                boolean taken = takenSeats.contains(code);
+                boolean blocked = !taken && blockedSeats.contains(code);
+                var btn = new AdminSeatButton(code, String.valueOf(c), taken, blocked, seatW, seatH);
+                if (!taken) {
+                    btn.addActionListener(e -> {
+                        if (blockedSeats.contains(code)) {
+                            blockedSeats.remove(code);
+                            btn.setBlockedSeat(false);
+                        } else {
+                            blockedSeats.add(code);
+                            btn.setBlockedSeat(true);
+                        }
+                        syncCount.run();
+                    });
+                }
+                allTiles.add(btn);
+                rowPanel.add(btn);
+                if (c == aisleAfter) {
+                    rowPanel.add(Box.createHorizontalStrut(aisleW));
+                } else if (c < colsPerRow) {
+                    rowPanel.add(Box.createHorizontalStrut(gapX));
+                }
+            }
+
+            rowPanel.add(Box.createHorizontalStrut(12));
+            rowPanel.add(seatRowLabel(rowChar));
+            rowsPanel.add(rowPanel);
+            if (r < rowCount - 1) rowsPanel.add(Box.createVerticalStrut(gapY));
+        }
+
+        var stage = new JPanel();
+        stage.setLayout(new BoxLayout(stage, BoxLayout.Y_AXIS));
+        stage.setBorder(new EmptyBorder(16, 20, 16, 20));
+        var arc = new AdminScreenArc();
+        arc.setAlignmentX(Component.CENTER_ALIGNMENT);
+        rowsPanel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        var legend = buildManageSeatsLegend();
+        legend.setAlignmentX(Component.CENTER_ALIGNMENT);
+        stage.add(arc);
+        stage.add(Box.createVerticalStrut(16));
+        stage.add(rowsPanel);
+        stage.add(Box.createVerticalStrut(18));
+        stage.add(legend);
+
+        var clearAll = padded(new JButton("Unblock All"));
+        clearAll.addActionListener(e -> {
+            blockedSeats.clear();
+            for (AdminSeatButton tile : allTiles) tile.setBlockedSeat(false);
+            syncCount.run();
+        });
+
+        var cancel = padded(new JButton("Cancel"));
+        cancel.addActionListener(e -> dialog.dispose());
+
+        var save = primary("Save Seats");
+        save.addActionListener(e -> {
+            targetBlockedSeats.clear();
+            targetBlockedSeats.addAll(blockedSeats);
+            dialog.dispose();
+        });
+
+        var footBar = new JPanel(new BorderLayout());
+        footBar.setBorder(new EmptyBorder(12, 22, 14, 22));
+        footBar.add(clearAll, BorderLayout.WEST);
+        footBar.add(row(10, cancel, save), BorderLayout.EAST);
+        var footWrap = new JPanel(new BorderLayout());
+        footWrap.add(new JSeparator(), BorderLayout.NORTH);
+        footWrap.add(footBar, BorderLayout.CENTER);
+
+        var root = new JPanel(new BorderLayout());
+        root.add(headerWrap, BorderLayout.NORTH);
+        root.add(new JScrollPane(stage), BorderLayout.CENTER);
+        root.add(footWrap, BorderLayout.SOUTH);
+
+        syncCount.run();
+        dialog.setContentPane(root);
+        dialog.setSize(760, 560);
+        dialog.setMinimumSize(new Dimension(640, 480));
+        dialog.setLocationRelativeTo(effectiveOwner);
+        dialog.setVisible(true);
+    }
+
+    private static JLabel seatRowLabel(char letter) {
+        var l = muted(String.valueOf(letter));
+        l.setHorizontalAlignment(SwingConstants.CENTER);
+        var dim = new Dimension(18, 22);
+        l.setPreferredSize(dim);
+        l.setMinimumSize(dim);
+        l.setMaximumSize(dim);
+        l.putClientProperty(FlatClientProperties.STYLE,
+                "foreground: $Label.disabledForeground; font: bold -1");
+        return l;
+    }
+
+    private static JPanel buildManageSeatsLegend() {
+        var legend = new JPanel(new FlowLayout(FlowLayout.CENTER, 22, 0));
+        legend.setOpaque(false);
+        legend.add(seatLegendChip(new Color(0x28, 0x28, 0x38), new Color(0x3D, 0x3D, 0x52), false, "Available"));
+        legend.add(seatLegendChip(new Color(0xEF, 0x44, 0x44), new Color(0xEF, 0x44, 0x44), false, "Blocked"));
+        legend.add(seatLegendChip(new Color(0x18, 0x18, 0x22), new Color(0x25, 0x25, 0x33), true, "Taken"));
+        return legend;
+    }
+
+    private static JPanel seatLegendChip(Color fill, Color border, boolean slash, String text) {
+        var swatch = new JComponent() {
+            @Override
+            public Dimension getPreferredSize() {
+                return new Dimension(14, 14);
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int w = getWidth(), h = getHeight();
+                g2.setColor(fill);
+                g2.fillRoundRect(0, 0, w, h, 5, 5);
+                g2.setColor(border);
+                g2.drawRoundRect(0, 0, w - 1, h - 1, 5, 5);
+                if (slash) {
+                    g2.setColor(new Color(0x3E, 0x3E, 0x52));
+                    g2.drawLine(3, 3, w - 4, h - 4);
+                }
+                g2.dispose();
+            }
+        };
+        var label = muted(text);
+        label.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground; font: -1");
+        var p = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
+        p.setOpaque(false);
+        p.add(swatch);
+        p.add(label);
+        return p;
+    }
+
+    private static final Comparator<String> SEAT_SORT = (a, b) -> {
+        int r = Character.compare(a.charAt(0), b.charAt(0));
+        if (r != 0) return r;
+        int ca = 0, cb = 0;
+        try { ca = Integer.parseInt(a.substring(1)); } catch (NumberFormatException ignored) {}
+        try { cb = Integer.parseInt(b.substring(1)); } catch (NumberFormatException ignored) {}
+        return Integer.compare(ca, cb);
+    };
+
+    private static final class AdminScreenArc extends JComponent {
+        AdminScreenArc() {
+            setOpaque(false);
+            setPreferredSize(new Dimension(520, 38));
+            setMaximumSize(new Dimension(640, 38));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int w = getWidth();
+            int padX = Math.max(24, w / 12);
+            g2.setPaint(new GradientPaint(padX, 14, new Color(0x63, 0x66, 0xF1, 35),
+                    w / 2f, 8, new Color(0xA5, 0xB4, 0xFC, 235), true));
+            g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g2.draw(new QuadCurve2D.Float(padX, 14, w / 2f, 2, w - padX, 14));
+            g2.setFont(getFont().deriveFont(Font.BOLD, 10.5f));
+            Color c = UIManager.getColor("Label.disabledForeground");
+            g2.setColor(c != null ? c : new Color(0x8E, 0x8E, 0xA0));
+            String cap = "S C R E E N";
+            FontMetrics fm = g2.getFontMetrics();
+            g2.drawString(cap, (w - fm.stringWidth(cap)) / 2, 32);
+            g2.dispose();
+        }
+    }
+
+    private static final class AdminSeatButton extends JButton {
+        private final String colText;
+        private final boolean taken;
+        private boolean blocked;
+
+        AdminSeatButton(String seatCode, String colText, boolean taken, boolean blocked, int width, int height) {
+            super(colText);
+            this.colText = colText;
+            this.taken = taken;
+            this.blocked = blocked;
+            var dim = new Dimension(width, height);
+            setPreferredSize(dim);
+            setMinimumSize(dim);
+            setMaximumSize(dim);
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setFocusable(!taken);
+            setEnabled(!taken);
+            setRolloverEnabled(!taken);
+            setCursor(taken ? Cursor.getDefaultCursor() : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setFont(getFont().deriveFont(Font.BOLD, 11.5f));
+            setToolTipText("Seat " + seatCode + " \u2014 " + (taken ? "Booked by customer" : (blocked ? "Blocked" : "Available")));
+        }
+
+        void setBlockedSeat(boolean blocked) {
+            if (taken || this.blocked == blocked) return;
+            this.blocked = blocked;
+            String base = getToolTipText();
+            int idx = base.indexOf(" \u2014 ");
+            String prefix = idx >= 0 ? base.substring(0, idx) : base;
+            setToolTipText(prefix + " \u2014 " + (blocked ? "Blocked" : "Available"));
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int w = getWidth(), h = getHeight(), arc = 8;
+
+            if (taken) {
+                g2.setColor(new Color(0x18, 0x18, 0x22));
+                g2.fillRoundRect(0, 0, w, h, arc, arc);
+                g2.setColor(new Color(0x25, 0x25, 0x33));
+                g2.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
+                g2.setColor(new Color(0x3E, 0x3E, 0x52));
+                g2.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawLine(8, 7, w - 9, h - 8);
+            } else if (blocked) {
+                g2.setColor(new Color(0x5B, 0x18, 0x1C));
+                g2.fillRoundRect(0, 0, w, h, arc, arc);
+                g2.setColor(new Color(0xEF, 0x44, 0x44));
+                g2.setStroke(new BasicStroke(1.4f));
+                g2.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
+                g2.setColor(new Color(0xFC, 0xA5, 0xA5));
+                drawCenteredText(g2, w, h);
+            } else {
+                boolean hover = getModel().isRollover();
+                g2.setColor(hover ? new Color(0x34, 0x34, 0x4A) : new Color(0x28, 0x28, 0x38));
+                g2.fillRoundRect(0, 0, w, h, arc, arc);
+                g2.setColor(hover ? Color.decode(ACCENT) : new Color(0x3D, 0x3D, 0x52));
+                g2.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
+                g2.setColor(new Color(0xDC, 0xDC, 0xE8));
+                drawCenteredText(g2, w, h);
+            }
+            g2.dispose();
+        }
+
+        private void drawCenteredText(Graphics2D g2, int w, int h) {
+            g2.setFont(getFont());
+            FontMetrics fm = g2.getFontMetrics();
+            int x = (w - fm.stringWidth(colText)) / 2;
+            int y = (h - fm.getHeight()) / 2 + fm.getAscent();
+            g2.drawString(colText, x, y);
         }
     }
 

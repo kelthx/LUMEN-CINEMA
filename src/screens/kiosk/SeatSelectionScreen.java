@@ -79,9 +79,12 @@ public class SeatSelectionScreen extends JFrame {
     private static final Color COLOR_FREE_BG      = new Color(0x28, 0x28, 0x38);
     private static final Color COLOR_FREE_HOVER   = new Color(0x34, 0x34, 0x4A);
     private static final Color COLOR_FREE_BORDER  = new Color(0x3D, 0x3D, 0x52);
-    private static final Color COLOR_TAKEN_BG     = new Color(0x18, 0x18, 0x22);
-    private static final Color COLOR_TAKEN_BORDER = new Color(0x25, 0x25, 0x33);
-    private static final Color COLOR_TAKEN_SLASH  = new Color(0x3E, 0x3E, 0x52);
+    private static final Color COLOR_TAKEN_BG       = new Color(0x18, 0x18, 0x22);
+    private static final Color COLOR_TAKEN_BORDER   = new Color(0x25, 0x25, 0x33);
+    private static final Color COLOR_TAKEN_SLASH    = new Color(0x3E, 0x3E, 0x52);
+    private static final Color COLOR_BLOCKED_BG     = new Color(0x5B, 0x18, 0x1C);
+    private static final Color COLOR_BLOCKED_BORDER = new Color(0xEF, 0x44, 0x44);
+    private static final Color COLOR_BLOCKED_MARK   = new Color(0xF8, 0x71, 0x71);
 
     private final Account currentUser;
     private final Movie movie;
@@ -96,6 +99,7 @@ public class SeatSelectionScreen extends JFrame {
     private final int colsPerRow;
     private final int aisleAfterCol;
     private final Set<String> takenSeats;
+    private final Set<String> blockedSeats;
     private final Map<String, SeatButton> seatButtons = new LinkedHashMap<>();
     private final List<String> selectedSeats = new ArrayList<>();
 
@@ -145,12 +149,16 @@ public class SeatSelectionScreen extends JFrame {
         this.colsPerRow    = directorsClub ? 8 : 14;  // 8 wide VIP vs 14 standard seats/row
         this.aisleAfterCol = colsPerRow / 2;
         this.takenSeats    = Database.getTakenSeats(this.movie.id());
+        this.blockedSeats  = this.movie.id() > 0
+                ? Database.getBlockedSeats(this.movie.id())
+                : Database.parseSeatCodes(this.movie.blockedSeats());
 
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setContentPane(buildRoot());
         if (initialSelectedSeats != null) {
             for (String code : initialSelectedSeats) {
                 if (seatButtons.containsKey(code) && !takenSeats.contains(code)
+                        && !blockedSeats.contains(code)
                         && !selectedSeats.contains(code) && selectedSeats.size() < requiredSeats) {
                     selectedSeats.add(code);
                 }
@@ -275,9 +283,12 @@ public class SeatSelectionScreen extends JFrame {
             for (int c = 1; c <= colsPerRow; c++) {
                 String code = rowLetter + String.valueOf(c);
                 boolean taken = takenSeats.contains(code);
+                boolean blocked = !taken && blockedSeats.contains(code);
+                SeatState initialState = taken ? SeatState.TAKEN
+                        : (blocked ? SeatState.BLOCKED : SeatState.AVAILABLE);
 
-                var btn = new SeatButton(code, String.valueOf(c), taken, seatW, seatH);
-                if (!taken) {
+                var btn = new SeatButton(code, String.valueOf(c), initialState, seatW, seatH);
+                if (initialState == SeatState.AVAILABLE) {
                     btn.addActionListener(e -> onSeatClicked(code));
                 }
                 seatButtons.put(code, btn);
@@ -319,6 +330,7 @@ public class SeatSelectionScreen extends JFrame {
         legend.add(legendItem(SeatLegendKind.AVAILABLE, "Available"));
         legend.add(legendItem(SeatLegendKind.SELECTED,  "Selected"));
         legend.add(legendItem(SeatLegendKind.TAKEN,     "Taken"));
+        legend.add(legendItem(SeatLegendKind.BLOCKED,   "Blocked"));
         legend.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
         return legend;
     }
@@ -354,6 +366,10 @@ public class SeatSelectionScreen extends JFrame {
                         g2.drawRoundRect(0, 0, w - 1, h - 1, 5, 5);
                         g2.setColor(COLOR_TAKEN_SLASH);
                         g2.drawLine(3, 3, w - 4, h - 4);
+                    }
+                    case BLOCKED -> {
+                        g2.setColor(COLOR_BLOCKED_BORDER);
+                        g2.fillRoundRect(0, 0, w, h, 5, 5);
                     }
                 }
                 g2.dispose();
@@ -636,7 +652,9 @@ public class SeatSelectionScreen extends JFrame {
     // Custom Components & Helpers
     // =========================================================================
 
-    private enum SeatLegendKind { AVAILABLE, SELECTED, TAKEN }
+    private enum SeatLegendKind { AVAILABLE, SELECTED, TAKEN, BLOCKED }
+
+    private enum SeatState { AVAILABLE, TAKEN, BLOCKED }
 
     /**
      * Curved screen arc + centered "SCREEN" caption matching the cinema stage header.
@@ -690,17 +708,18 @@ public class SeatSelectionScreen extends JFrame {
     }
 
     /**
-     * Custom-painted seat tile supporting Available, Selected, and Taken (slashed) states.
+     * Custom-painted seat tile supporting Available, Selected, Taken, and Blocked (red) states.
      */
     private static final class SeatButton extends JButton {
         private final String colText;
-        private final boolean taken;
+        private final SeatState fixedState;
         private boolean selectedSeat;
 
-        SeatButton(String seatCode, String colText, boolean taken, int width, int height) {
+        SeatButton(String seatCode, String colText, SeatState fixedState, int width, int height) {
             super(colText);
             this.colText = colText;
-            this.taken = taken;
+            this.fixedState = fixedState;
+            boolean locked = fixedState != SeatState.AVAILABLE;
 
             var dim = new Dimension(width, height);
             setPreferredSize(dim);
@@ -709,16 +728,21 @@ public class SeatSelectionScreen extends JFrame {
             setContentAreaFilled(false);
             setBorderPainted(false);
             setFocusPainted(false);
-            setFocusable(!taken);
-            setEnabled(!taken);
-            setRolloverEnabled(!taken);
-            setCursor(taken ? Cursor.getDefaultCursor() : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setToolTipText("Seat " + seatCode + " \u2014 " + (taken ? "Taken" : "Available"));
+            setFocusable(!locked);
+            setEnabled(!locked);
+            setRolloverEnabled(!locked);
+            setCursor(locked ? Cursor.getDefaultCursor() : Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            String tipState = switch (fixedState) {
+                case TAKEN   -> "Taken";
+                case BLOCKED -> "Blocked";
+                case AVAILABLE -> "Available";
+            };
+            setToolTipText("Seat " + seatCode + " \u2014 " + tipState);
             setFont(getFont().deriveFont(Font.BOLD, 12f));
         }
 
         void setSelectedSeat(boolean selected) {
-            if (taken || this.selectedSeat == selected) return;
+            if (fixedState != SeatState.AVAILABLE || this.selectedSeat == selected) return;
             this.selectedSeat = selected;
             setToolTipText(getToolTipText().replace("Available", "").replace("Selected", "").replaceAll(" \u2014 $", "")
                     + " \u2014 " + (selected ? "Selected" : "Available"));
@@ -734,7 +758,17 @@ public class SeatSelectionScreen extends JFrame {
             int h = getHeight();
             int arc = 9;
 
-            if (taken) {
+            if (fixedState == SeatState.BLOCKED) {
+                g2.setColor(COLOR_BLOCKED_BG);
+                g2.fillRoundRect(0, 0, w, h, arc, arc);
+                g2.setColor(COLOR_BLOCKED_BORDER);
+                g2.setStroke(new BasicStroke(1.3f));
+                g2.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
+                g2.setColor(COLOR_BLOCKED_MARK);
+                g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.drawLine(9, 8, w - 10, h - 9);
+                g2.drawLine(w - 10, 8, 9, h - 9);
+            } else if (fixedState == SeatState.TAKEN) {
                 g2.setColor(COLOR_TAKEN_BG);
                 g2.fillRoundRect(0, 0, w, h, arc, arc);
                 g2.setColor(COLOR_TAKEN_BORDER);

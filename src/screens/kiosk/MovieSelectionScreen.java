@@ -18,6 +18,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Movie Selection screen — shown after "Buy Tickets" on HomeScreen.
@@ -75,6 +76,8 @@ public class MovieSelectionScreen extends JFrame {
     private final JPanel viewPanel = new JPanel(viewLayout);
     private final JPanel movieGrid = new ScrollableWrapPanel(FlowLayout.LEFT, 16, 16);
     private final JLabel subtitleLabel = muted("Select a movie to book tickets");
+    private final javax.swing.Timer releasePollTimer;
+    private String lastRenderedKey = "";
 
     public MovieSelectionScreen() {
         this(Database.getDefaultAccountByRole(Database.ROLE_USER));
@@ -89,6 +92,16 @@ public class MovieSelectionScreen extends JFrame {
         setMinimumSize(new Dimension(640, 500));
         setLocationRelativeTo(null);
         refreshFromDb();
+
+        this.releasePollTimer = new javax.swing.Timer(5000, e -> refreshIfChanged());
+        this.releasePollTimer.setRepeats(true);
+        this.releasePollTimer.start();
+    }
+
+    @Override
+    public void dispose() {
+        if (releasePollTimer != null) releasePollTimer.stop();
+        super.dispose();
     }
 
     // =========================================================================
@@ -186,7 +199,25 @@ public class MovieSelectionScreen extends JFrame {
         loadMovies(Database.getAllMovies());
     }
 
+    private void refreshIfChanged() {
+        List<Movie> movies = Database.getAllMovies();
+        String key = computeRenderKey(movies);
+        if (!Objects.equals(key, lastRenderedKey)) {
+            loadMovies(movies);
+        }
+    }
+
+    private static String computeRenderKey(List<Movie> movies) {
+        if (movies == null || movies.isEmpty()) return "";
+        var sb = new StringBuilder();
+        for (Movie m : movies) {
+            sb.append(m.hashCode()).append(':').append(Database.isMovieComingSoon(m)).append('|');
+        }
+        return sb.toString();
+    }
+
     public void loadMovies(List<Movie> movies) {
+        lastRenderedKey = computeRenderKey(movies);
         movieGrid.removeAll();
 
         if (movies == null || movies.isEmpty()) {
@@ -241,7 +272,7 @@ public class MovieSelectionScreen extends JFrame {
         hallLabel.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: -1");
 
-        boolean comingSoon = m.comingSoon() || m.showDate().isBlank() || m.showTime().isBlank();
+        boolean comingSoon = Database.isMovieComingSoon(m);
         var showtime = comingSoon
                 ? muted("Coming Soon")
                 : muted(m.showDate() + "  \u00B7  " + m.showTime());
@@ -370,6 +401,10 @@ public class MovieSelectionScreen extends JFrame {
     // =========================================================================
 
     private void onSelectMovie(Movie m) {
+        if (Database.isMovieComingSoon(m)) {
+            refreshFromDb();
+            return;
+        }
         new BuyTicketsScreen(currentUser, m).setVisible(true);
         dispose();
     }

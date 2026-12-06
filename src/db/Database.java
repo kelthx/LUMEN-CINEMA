@@ -17,9 +17,14 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -94,9 +99,13 @@ public final class Database {
                         price          REAL NOT NULL DEFAULT 0,
                         is_coming_soon INTEGER NOT NULL DEFAULT 0,
                         seats_sold     INTEGER NOT NULL DEFAULT 0,
+                        blocked_seats  TEXT NOT NULL DEFAULT '',
+                        open_date      TEXT NOT NULL DEFAULT '',
+                        open_time      TEXT NOT NULL DEFAULT '',
                         created_at     TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
                     )
                     """);
+            ensureMovieColumns(conn);
 
             st.execute("""
                     CREATE TABLE IF NOT EXISTS bookings (
@@ -121,6 +130,27 @@ public final class Database {
             initialized = true;
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to initialize SQLite database: " + DB_FILE, e);
+        }
+    }
+
+    private static void ensureMovieColumns(Connection conn) throws SQLException {
+        Set<String> cols = new HashSet<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("PRAGMA table_info(movies)")) {
+            while (rs.next()) {
+                cols.add(rs.getString("name").toLowerCase(Locale.ROOT));
+            }
+        }
+        try (Statement st = conn.createStatement()) {
+            if (!cols.contains("blocked_seats")) {
+                st.execute("ALTER TABLE movies ADD COLUMN blocked_seats TEXT NOT NULL DEFAULT ''");
+            }
+            if (!cols.contains("open_date")) {
+                st.execute("ALTER TABLE movies ADD COLUMN open_date TEXT NOT NULL DEFAULT ''");
+            }
+            if (!cols.contains("open_time")) {
+                st.execute("ALTER TABLE movies ADD COLUMN open_time TEXT NOT NULL DEFAULT ''");
+            }
         }
     }
 
@@ -378,16 +408,36 @@ public final class Database {
             double price,
             boolean comingSoon
     ) {
+        return addMovie(title, description, posterPath, format, hall, showDate, showTime,
+                price, comingSoon, "", "");
+    }
+
+    public static Movie addMovie(
+            String title,
+            String description,
+            String posterPath,
+            String format,
+            String hall,
+            String showDate,
+            String showTime,
+            double price,
+            boolean comingSoon,
+            String openDate,
+            String openTime
+    ) {
         String sql = """
                 INSERT INTO movies
-                    (title, description, poster_path, format, hall, show_date, show_time, price, is_coming_soon)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (title, description, poster_path, format, hall, show_date, show_time,
+                     price, is_coming_soon, blocked_seats, open_date, open_time)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)
                 """;
         String cleanTitle = title.trim();
         String cleanDesc = description == null ? "" : description.trim();
         String cleanPoster = posterPath == null ? "" : posterPath.trim();
         String cleanDate = comingSoon || showDate == null ? "" : showDate.trim();
         String cleanTime = comingSoon || showTime == null ? "" : showTime.trim();
+        String cleanOpenDate = openDate == null ? "" : openDate.trim();
+        String cleanOpenTime = openTime == null ? "" : openTime.trim();
 
         try (Connection conn = connect();
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -400,11 +450,13 @@ public final class Database {
             ps.setString(7, cleanTime);
             ps.setDouble(8, price);
             ps.setInt(9, comingSoon ? 1 : 0);
+            ps.setString(10, cleanOpenDate);
+            ps.setString(11, cleanOpenTime);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 int id = keys.next() ? keys.getInt(1) : 0;
                 return new Movie(id, cleanTitle, cleanDesc, cleanPoster, format, hall,
-                        cleanDate, cleanTime, price, comingSoon, 0);
+                        cleanDate, cleanTime, price, comingSoon, 0, "", cleanOpenDate, cleanOpenTime);
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to add movie", e);
@@ -423,14 +475,35 @@ public final class Database {
             double price,
             boolean comingSoon
     ) {
+        updateMovie(id, title, description, posterPath, format, hall, showDate, showTime,
+                price, comingSoon, "", "");
+    }
+
+    public static void updateMovie(
+            int id,
+            String title,
+            String description,
+            String posterPath,
+            String format,
+            String hall,
+            String showDate,
+            String showTime,
+            double price,
+            boolean comingSoon,
+            String openDate,
+            String openTime
+    ) {
         String sql = """
                 UPDATE movies
                 SET title = ?, description = ?, poster_path = ?, format = ?, hall = ?,
-                    show_date = ?, show_time = ?, price = ?, is_coming_soon = ?
+                    show_date = ?, show_time = ?, price = ?, is_coming_soon = ?,
+                    open_date = ?, open_time = ?
                 WHERE id = ?
                 """;
         String cleanDate = comingSoon || showDate == null ? "" : showDate.trim();
         String cleanTime = comingSoon || showTime == null ? "" : showTime.trim();
+        String cleanOpenDate = openDate == null ? "" : openDate.trim();
+        String cleanOpenTime = openTime == null ? "" : openTime.trim();
 
         try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, title.trim());
@@ -442,7 +515,9 @@ public final class Database {
             ps.setString(7, cleanTime);
             ps.setDouble(8, price);
             ps.setInt(9, comingSoon ? 1 : 0);
-            ps.setInt(10, id);
+            ps.setString(10, cleanOpenDate);
+            ps.setString(11, cleanOpenTime);
+            ps.setInt(12, id);
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to update movie", e);
@@ -462,7 +537,8 @@ public final class Database {
     public static List<Movie> getAllMovies() {
         String sql = """
                 SELECT id, title, description, poster_path, format, hall,
-                       show_date, show_time, price, is_coming_soon, seats_sold
+                       show_date, show_time, price, is_coming_soon, seats_sold,
+                       blocked_seats, open_date, open_time
                 FROM movies
                 ORDER BY is_coming_soon ASC, show_date ASC, show_time ASC, id DESC
                 """;
@@ -482,13 +558,104 @@ public final class Database {
                         rs.getString("show_time"),
                         rs.getDouble("price"),
                         rs.getInt("is_coming_soon") == 1,
-                        rs.getInt("seats_sold")
+                        rs.getInt("seats_sold"),
+                        nonNull(rs.getString("blocked_seats")),
+                        nonNull(rs.getString("open_date")),
+                        nonNull(rs.getString("open_time"))
                 ));
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to load movies", e);
         }
         return list;
+    }
+
+    /**
+     * Returns uppercase seat codes (e.g., {@code "B4"}) marked blocked by an admin for {@code movieId}.
+     */
+    public static Set<String> getBlockedSeats(int movieId) {
+        if (movieId <= 0) return Set.of();
+        try (Connection conn = connect()) {
+            return loadBlockedSeats(conn, movieId);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to load blocked seats", e);
+        }
+    }
+
+    /**
+     * Replaces the admin-blocked seats set for {@code movieId} with a cleanly sorted list.
+     */
+    public static void updateBlockedSeats(int movieId, Collection<String> blockedSeats) {
+        if (movieId <= 0) return;
+        List<String> clean = new ArrayList<>();
+        if (blockedSeats != null) {
+            Set<String> dedup = new HashSet<>();
+            for (String s : blockedSeats) {
+                if (s == null) continue;
+                String code = s.trim().toUpperCase(Locale.ROOT);
+                if (!code.isEmpty() && dedup.add(code)) {
+                    clean.add(code);
+                }
+            }
+        }
+        clean.sort(SEAT_CODE_ORDER);
+        String serialized = String.join(", ", clean);
+
+        try (Connection conn = connect();
+             PreparedStatement ps = conn.prepareStatement("UPDATE movies SET blocked_seats = ? WHERE id = ?")) {
+            ps.setString(1, serialized);
+            ps.setInt(2, movieId);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update blocked seats", e);
+        }
+    }
+
+    public static Set<String> parseSeatCodes(String raw) {
+        Set<String> out = new HashSet<>();
+        parseSeatCodesInto(raw, out);
+        return out;
+    }
+
+    public static boolean isMovieComingSoon(Movie movie) {
+        return isMovieComingSoonAt(movie, LocalDateTime.now());
+    }
+
+    public static boolean isMovieComingSoonAt(Movie movie, LocalDateTime now) {
+        if (movie == null) return true;
+        if (movie.comingSoon() || movie.showDate().isBlank() || movie.showTime().isBlank()) {
+            return true;
+        }
+        LocalDateTime openAt = parseOpenDateTime(movie.openDate(), movie.openTime());
+        return openAt != null && now.isBefore(openAt);
+    }
+
+    public static LocalDateTime parseOpenDateTime(String openDate, String openTime) {
+        String d = openDate == null ? "" : openDate.trim();
+        String t = openTime == null ? "" : openTime.trim();
+        if (d.isEmpty() && t.isEmpty()) return null;
+        try {
+            LocalDate date = d.isEmpty() ? LocalDate.now() : LocalDate.parse(d);
+            LocalTime time = t.isEmpty() ? LocalTime.MIDNIGHT : LocalTime.parse(t);
+            return LocalDateTime.of(date, time);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    public static String releaseStatusLabel(Movie movie) {
+        if (movie == null || movie.comingSoon() || movie.showDate().isBlank() || movie.showTime().isBlank()) {
+            return "Coming Soon";
+        }
+        LocalDateTime openAt = parseOpenDateTime(movie.openDate(), movie.openTime());
+        if (openAt != null && LocalDateTime.now().isBefore(openAt)) {
+            return "Opens " + openAt.format(DateTimeFormatter.ofPattern("MMM d, HH:mm"));
+        }
+        return "Now Showing";
+    }
+
+    private static String nonNull(String s) {
+        return s == null ? "" : s;
     }
 
     // =========================================================================
@@ -606,9 +773,14 @@ public final class Database {
             conn.setAutoCommit(false);
             try {
                 Set<String> alreadyTaken = loadTakenSeats(conn, movieId);
+                Set<String> blocked = loadBlockedSeats(conn, movieId);
                 for (String part : cleanSeats.split(",")) {
                     String code = part.trim().toUpperCase(Locale.ROOT);
-                    if (!code.isEmpty() && alreadyTaken.contains(code)) {
+                    if (code.isEmpty()) continue;
+                    if (blocked.contains(code)) {
+                        throw new IllegalStateException("Seat " + code + " is blocked by administration.");
+                    }
+                    if (alreadyTaken.contains(code)) {
                         throw new IllegalStateException("Seat " + code + " was just booked by someone else.");
                     }
                 }
@@ -662,17 +834,43 @@ public final class Database {
             ps.setString(3, BOOKING_PAID);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    String raw = rs.getString("seats");
-                    if (raw == null || raw.isBlank()) continue;
-                    for (String part : raw.split(",")) {
-                        String code = part.trim().toUpperCase(Locale.ROOT);
-                        if (!code.isEmpty()) taken.add(code);
-                    }
+                    parseSeatCodesInto(rs.getString("seats"), taken);
                 }
             }
         }
         return taken;
     }
+
+    private static Set<String> loadBlockedSeats(Connection conn, int movieId) throws SQLException {
+        Set<String> blocked = new HashSet<>();
+        String sql = "SELECT blocked_seats FROM movies WHERE id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, movieId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    parseSeatCodesInto(rs.getString("blocked_seats"), blocked);
+                }
+            }
+        }
+        return blocked;
+    }
+
+    private static void parseSeatCodesInto(String raw, Set<String> out) {
+        if (raw == null || raw.isBlank()) return;
+        for (String part : raw.split(",")) {
+            String code = part.trim().toUpperCase(Locale.ROOT);
+            if (!code.isEmpty()) out.add(code);
+        }
+    }
+
+    private static final Comparator<String> SEAT_CODE_ORDER = (a, b) -> {
+        int rowCmp = Character.compare(a.charAt(0), b.charAt(0));
+        if (rowCmp != 0) return rowCmp;
+        int colA = 0, colB = 0;
+        try { colA = Integer.parseInt(a.substring(1)); } catch (NumberFormatException ignored) {}
+        try { colB = Integer.parseInt(b.substring(1)); } catch (NumberFormatException ignored) {}
+        return Integer.compare(colA, colB);
+    };
 
     private static String generateBookingCode(Connection conn) throws SQLException {
         int max = 0;
