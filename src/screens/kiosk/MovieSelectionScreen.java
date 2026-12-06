@@ -5,6 +5,7 @@ import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
 import model.Account;
 import model.Movie;
+import utils.Pricing;
 import utils.Theme;
 
 import javax.imageio.ImageIO;
@@ -267,8 +268,8 @@ public class MovieSelectionScreen extends JFrame {
 
         // ---- Bottom price + action button ----------------------------------
         var priceLabel = (comingSoon && m.price() <= 0)
-                ? Theme.muted(Theme.PESO + " TBA")
-                : new JLabel(String.format("%s%.2f", Theme.PESO, m.price()));
+                ? Theme.muted(Pricing.PESO + " TBA")
+                : new JLabel(Pricing.money(m.price()));
         if (!(comingSoon && m.price() <= 0)) {
             priceLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold");
         }

@@ -4,6 +4,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 import db.Database;
 import model.Account;
 import model.Booking;
+import utils.Pricing;
 import utils.Theme;
 
 import javax.imageio.ImageIO;
@@ -164,9 +165,9 @@ public class HomeScreen extends JFrame {
         }
         var sb = new StringBuilder();
         for (Booking b : bookings) {
-            sb.append(String.format("%s | %s (%s %s) | Seats: %s | %s%.2f | %s%n",
+            sb.append(String.format("%s | %s (%s %s) | Seats: %s | %s | %s%n",
                     b.code(), b.movieTitle(), b.showDate(), b.showTime(),
-                    b.seats(), Theme.PESO, b.total(), b.status()));
+                    b.seats(), Pricing.money(b.total()), b.status()));
         }
         var area = new JTextArea(sb.toString(), 8, 46);
         area.setEditable(false);

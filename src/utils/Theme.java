@@ -16,7 +16,6 @@ public final class Theme {
 
     public static final String ERROR = "#F87171";    // red
     public static final String SUCCESS = "#4ADE80";  // green
-    public static final String PESO = "\u20B1";
 
     private Theme() {}
 

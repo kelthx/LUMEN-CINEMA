@@ -5,6 +5,7 @@ import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
 import model.Account;
 import model.Movie;
+import utils.Pricing;
 import utils.Theme;
 
 import javax.imageio.ImageIO;
@@ -29,9 +30,6 @@ import java.util.List;
 public class BuyTicketsScreen extends JFrame {
 
     private static final int MAX_TICKETS = 8;
-
-    private static final double STUDENT_DISCOUNT = 0.10;
-    private static final double SENIOR_DISCOUNT = 0.20;
 
     private static final int THUMB_W = 64; // exact 2:3 aspect ratio
     private static final int THUMB_H = 96;
@@ -118,8 +116,8 @@ public class BuyTicketsScreen extends JFrame {
 
     private JPanel buildBody() {
         double basePrice = Math.max(0, movie.price());
-        double studentPrice = roundCents(basePrice * (1.0 - STUDENT_DISCOUNT));
-        double seniorPrice = roundCents(basePrice * (1.0 - SENIOR_DISCOUNT));
+        double studentPrice = Pricing.roundCents(basePrice * (1.0 - Pricing.STUDENT_DISCOUNT));
+        double seniorPrice = Pricing.roundCents(basePrice * (1.0 - Pricing.SENIOR_DISCOUNT));
 
         regularRow = createTicketRow(
                 "Regular",
@@ -185,7 +183,7 @@ public class BuyTicketsScreen extends JFrame {
         info.add(Box.createVerticalStrut(4));
         info.add(subLabel);
 
-        var priceLabel = new JLabel(String.format("%s%.2f", Theme.PESO, unitPrice));
+        var priceLabel = new JLabel(Pricing.money(unitPrice));
         priceLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold +1");
         priceLabel.setHorizontalAlignment(SwingConstants.RIGHT);
 
@@ -394,8 +392,8 @@ public class BuyTicketsScreen extends JFrame {
         updateRowState(seniorRow, seniorQty, canAdd);
 
         double basePrice = Math.max(0, movie.price());
-        double studentUnit = roundCents(basePrice * (1.0 - STUDENT_DISCOUNT));
-        double seniorUnit = roundCents(basePrice * (1.0 - SENIOR_DISCOUNT));
+        double studentUnit = Pricing.roundCents(basePrice * (1.0 - Pricing.STUDENT_DISCOUNT));
+        double seniorUnit = Pricing.roundCents(basePrice * (1.0 - Pricing.SENIOR_DISCOUNT));
 
         double regularSub = regularQty * basePrice;
         double studentSub = studentQty * studentUnit;
@@ -428,7 +426,7 @@ public class BuyTicketsScreen extends JFrame {
             summaryCard.repaint();
         }
 
-        String formattedTotal = String.format("%s%.2f", Theme.PESO, grandTotal);
+        String formattedTotal = Pricing.money(grandTotal);
         cardTotalValue.setText(formattedTotal);
         barTotalValue.setText(formattedTotal);
         chooseSeats.setEnabled(totalQty > 0);
@@ -443,8 +441,8 @@ public class BuyTicketsScreen extends JFrame {
     private void addBreakdownRow(String label, double amount, boolean isDiscount) {
         var left = isDiscount ? new JLabel(label) : Theme.muted(label);
         String amountText = isDiscount
-                ? String.format("-%s%.2f", Theme.PESO, Math.abs(amount))
-                : String.format("%s%.2f", Theme.PESO, amount);
+                ? "-" + Pricing.money(Math.abs(amount))
+                : Pricing.money(amount);
         var right = new JLabel(amountText);
         if (isDiscount) {
             left.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS);
@@ -464,10 +462,6 @@ public class BuyTicketsScreen extends JFrame {
         return regularQty + studentQty + seniorQty;
     }
 
-    private static double roundCents(double value) {
-        return Math.round(value * 100.0) / 100.0;
-    }
-
     // =========================================================================
     // Actions
     // =========================================================================
@@ -479,8 +473,8 @@ public class BuyTicketsScreen extends JFrame {
 
     private void onChooseSeats() {
         double basePrice = Math.max(0, movie.price());
-        double studentUnit = roundCents(basePrice * (1.0 - STUDENT_DISCOUNT));
-        double seniorUnit = roundCents(basePrice * (1.0 - SENIOR_DISCOUNT));
+        double studentUnit = Pricing.roundCents(basePrice * (1.0 - Pricing.STUDENT_DISCOUNT));
+        double seniorUnit = Pricing.roundCents(basePrice * (1.0 - Pricing.SENIOR_DISCOUNT));
         double total = regularQty * basePrice + studentQty * studentUnit + seniorQty * seniorUnit;
         double discount = studentQty * (basePrice - studentUnit) + seniorQty * (basePrice - seniorUnit);
 

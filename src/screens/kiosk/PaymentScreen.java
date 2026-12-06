@@ -6,6 +6,7 @@ import db.Database;
 import model.Account;
 import model.Booking;
 import model.Movie;
+import utils.Pricing;
 import utils.Theme;
 
 import javax.imageio.ImageIO;
@@ -31,9 +32,6 @@ import java.util.Map;
  * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
  */
 public class PaymentScreen extends JFrame {
-
-    private static final double STUDENT_DISCOUNT = 0.10;
-    private static final double SENIOR_DISCOUNT  = 0.20;
 
     private static final int THUMB_W = 64; // exact 2:3 aspect ratio
     private static final int THUMB_H = 96;
@@ -102,7 +100,7 @@ public class PaymentScreen extends JFrame {
         this.selectedSnacks = selectedSnacks != null ? Map.copyOf(selectedSnacks) : Map.of();
         this.snackLines     = snackLines != null ? List.copyOf(snackLines) : List.of();
         this.snacksTotal    = Math.max(0, snacksTotal);
-        this.grandTotal     = roundCents(this.ticketTotal + this.snacksTotal);
+        this.grandTotal     = Pricing.roundCents(this.ticketTotal + this.snacksTotal);
 
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setContentPane(buildRoot());
@@ -365,7 +363,7 @@ public class PaymentScreen extends JFrame {
         var totalLbl = Theme.muted("TOTAL");
         totalLbl.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold -1");
-        var totalVal = new JLabel(String.format("%s%.2f", Theme.PESO, grandTotal));
+        var totalVal = new JLabel(Pricing.money(grandTotal));
         totalVal.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: " + Theme.ACCENT + "; font: bold +8");
 
@@ -390,8 +388,8 @@ public class PaymentScreen extends JFrame {
         panel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         double basePrice   = Math.max(0, movie.price());
-        double studentUnit = roundCents(basePrice * (1.0 - STUDENT_DISCOUNT));
-        double seniorUnit  = roundCents(basePrice * (1.0 - SENIOR_DISCOUNT));
+        double studentUnit = Pricing.roundCents(basePrice * (1.0 - Pricing.STUDENT_DISCOUNT));
+        double seniorUnit  = Pricing.roundCents(basePrice * (1.0 - Pricing.SENIOR_DISCOUNT));
 
         if (regularQty > 0) addBreakdownRow(panel, regularQty + " \u00D7 Regular",      regularQty * basePrice,   false);
         if (studentQty > 0) addBreakdownRow(panel, studentQty + " \u00D7 Student",      studentQty * studentUnit, false);
@@ -415,8 +413,8 @@ public class PaymentScreen extends JFrame {
     private static void addBreakdownRow(JPanel container, String label, double amount, boolean isDiscount) {
         var left = isDiscount ? new JLabel(label) : Theme.muted(label);
         String amountText = isDiscount
-                ? String.format("-%s%.2f", Theme.PESO, Math.abs(amount))
-                : String.format("%s%.2f", Theme.PESO, amount);
+                ? "-" + Pricing.money(Math.abs(amount))
+                : Pricing.money(amount);
         var right = new JLabel(amountText);
         if (isDiscount) {
             left.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS);
@@ -443,7 +441,7 @@ public class PaymentScreen extends JFrame {
         var totalCap = Theme.muted("TOTAL");
         totalCap.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold -1");
-        var barTotalValue = new JLabel(String.format("%s%.2f", Theme.PESO, grandTotal));
+        var barTotalValue = new JLabel(Pricing.money(grandTotal));
         barTotalValue.putClientProperty(FlatClientProperties.STYLE, "font: bold +8");
 
         payBtn.putClientProperty(FlatClientProperties.STYLE,
@@ -554,7 +552,7 @@ public class PaymentScreen extends JFrame {
             receipt.append("Snacks: ").append(snacksText).append("\n");
         }
         receipt.append("Payment Method: ").append(selectedMethod).append("\n");
-        receipt.append(String.format("Amount Paid: %s%.2f", Theme.PESO, grandTotal));
+        receipt.append("Amount Paid: ").append(Pricing.money(grandTotal));
 
         JOptionPane.showMessageDialog(this, receipt.toString(),
                 "Booking Confirmed", JOptionPane.INFORMATION_MESSAGE);
@@ -653,10 +651,6 @@ public class PaymentScreen extends JFrame {
         sep.setAlignmentX(Component.LEFT_ALIGNMENT);
         sep.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
         return sep;
-    }
-
-    private static double roundCents(double value) {
-        return Math.round(value * 100.0) / 100.0;
     }
 
     private static ImageIcon loadPosterIcon(String posterPath, int targetW, int targetH) {

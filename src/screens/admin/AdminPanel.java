@@ -6,6 +6,7 @@ import db.Database;
 import model.Account;
 import model.Booking;
 import model.Movie;
+import utils.Pricing;
 import utils.Theme;
 
 import javax.swing.*;
@@ -79,9 +80,9 @@ public class AdminPanel extends JFrame {
     private final JComboBox<String> monthBox = new JComboBox<>(MONTHS);
     private final JComboBox<String> yearBox = new JComboBox<>(years());
     private final JLabel salesResultsLabel = Theme.muted("0 results");
-    private final JLabel salesRevenueLabel = new JLabel("Revenue: " + Theme.PESO + "0.00");
+    private final JLabel salesRevenueLabel = new JLabel("Revenue: " + Pricing.money(0));
     private final JLabel salesTicketsLabel = new JLabel("Tickets: 0");
-    private final JLabel salesDiscountsLabel = new JLabel("Discounts: -" + Theme.PESO + "0.00");
+    private final JLabel salesDiscountsLabel = new JLabel("Discounts: -" + Pricing.money(0));
 
     private StatCardRefs todayStat;
     private StatCardRefs weekStat;
@@ -302,9 +303,9 @@ public class AdminPanel extends JFrame {
         label.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground; font: bold -1");
         var tickets = new JLabel("0");
         tickets.putClientProperty(FlatClientProperties.STYLE, "font: bold +8");
-        var revenue = new JLabel(Theme.PESO + "0.00");
+        var revenue = new JLabel(Pricing.money(0));
         revenue.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold +2");
-        var discount = new JLabel("-" + Theme.PESO + "0.00");
+        var discount = new JLabel("-" + Pricing.money(0));
         discount.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS + "; font: bold");
 
         var card = new JPanel(new GridLayout(0, 1, 0, 2));
@@ -353,7 +354,7 @@ public class AdminPanel extends JFrame {
                     : (m.comingSoon() ? "\u2014" : "Immediate");
             String priceText = m.price() <= 0
                     ? "TBA"
-                    : String.format("%s%.2f", Theme.PESO, m.price());
+                    : Pricing.money(m.price());
             Set<String> blocked = Database.parseSeatCodes(m.blockedSeats());
             String blockedText = blocked.isEmpty()
                     ? "None"
@@ -387,7 +388,7 @@ public class AdminPanel extends JFrame {
             String timeText = noShowtime ? "\u2014" : m.showTime();
             String priceText = (noShowtime && m.price() <= 0)
                     ? "TBA"
-                    : String.format("%s%.2f", Theme.PESO, m.price());
+                    : Pricing.money(m.price());
             scheduleModel.addRow(new Object[] {
                     m.title(),
                     statusText,
@@ -429,10 +430,10 @@ public class AdminPanel extends JFrame {
                     b.seats(),
                     b.ticketTypes(),
                     b.snacks(),
-                    String.format("-%s%.2f", Theme.PESO, b.discount()),
-                    String.format("%s%.2f", Theme.PESO, b.total()),
+                    "-" + Pricing.money(Math.abs(b.discount())),
+                    Pricing.money(b.total()),
                     b.paymentMethod(),
-                    String.format("%s%.2f", Theme.PESO, b.paymentFee()),
+                    Pricing.money(b.paymentFee()),
                     b.soldAt()
             });
             totalRevenue += b.total();
@@ -442,15 +443,15 @@ public class AdminPanel extends JFrame {
 
         int n = sales.size();
         salesResultsLabel.setText(n + (n == 1 ? " result" : " results"));
-        salesRevenueLabel.setText(String.format("Revenue: %s%.2f", Theme.PESO, totalRevenue));
+        salesRevenueLabel.setText("Revenue: " + Pricing.money(totalRevenue));
         salesTicketsLabel.setText("Tickets: " + totalTickets);
-        salesDiscountsLabel.setText(String.format("Discounts: -%s%.2f", Theme.PESO, totalDiscounts));
+        salesDiscountsLabel.setText("Discounts: -" + Pricing.money(Math.abs(totalDiscounts)));
     }
 
     private void applyPeriodStats(StatCardRefs refs, Database.PeriodStats stats) {
         refs.tickets().setText(String.valueOf(stats.tickets()));
-        refs.revenue().setText(String.format("%s%.2f", Theme.PESO, stats.revenue()));
-        refs.discount().setText(String.format("-%s%.2f", Theme.PESO, stats.discounts()));
+        refs.revenue().setText(Pricing.money(stats.revenue()));
+        refs.discount().setText("-" + Pricing.money(Math.abs(stats.discounts())));
     }
 
     private void refreshUsers() {
@@ -662,7 +663,7 @@ public class AdminPanel extends JFrame {
         addRow(form, g, pair(Theme.muted("Open Date (optional)"), Theme.muted("Open Time (optional)")), 12);
         addRow(form, g, pair(openDate, openTime), 6);
 
-        addRow(form, g, Theme.muted("Price (" + Theme.PESO + ")"), 12);
+        addRow(form, g, Theme.muted("Price (" + Pricing.PESO + ")"), 12);
         addRow(form, g, price, 6);
 
         if (editing) {

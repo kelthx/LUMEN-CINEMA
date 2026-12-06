@@ -5,6 +5,7 @@ import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
 import model.Account;
 import model.Movie;
+import utils.Pricing;
 import utils.Theme;
 
 import javax.imageio.ImageIO;
@@ -29,8 +30,6 @@ import java.util.Map;
  */
 public class SnacksScreen extends JFrame {
 
-    private static final double STUDENT_DISCOUNT = 0.10;
-    private static final double SENIOR_DISCOUNT  = 0.20;
     private static final int    MAX_PER_ITEM     = 10;
 
     private static final int THUMB_W = 64; // exact 2:3 aspect ratio
@@ -222,7 +221,7 @@ public class SnacksScreen extends JFrame {
         }
 
         // ---- Bottom price & quantity stepper -------------------------------
-        var priceLbl = new JLabel(String.format("%s%.2f", Theme.PESO, item.price()));
+        var priceLbl = new JLabel(Pricing.money(item.price()));
         priceLbl.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold +1");
 
         var minus    = stepperButton("\u2212");
@@ -448,8 +447,8 @@ public class SnacksScreen extends JFrame {
         }
 
         double basePrice   = Math.max(0, movie.price());
-        double studentUnit = roundCents(basePrice * (1.0 - STUDENT_DISCOUNT));
-        double seniorUnit  = roundCents(basePrice * (1.0 - SENIOR_DISCOUNT));
+        double studentUnit = Pricing.roundCents(basePrice * (1.0 - Pricing.STUDENT_DISCOUNT));
+        double seniorUnit  = Pricing.roundCents(basePrice * (1.0 - Pricing.SENIOR_DISCOUNT));
 
         breakdownPanel.removeAll();
         if (regularQty > 0) addBreakdownRow(regularQty + " \u00D7 Regular",      regularQty * basePrice,   false);
@@ -480,7 +479,7 @@ public class SnacksScreen extends JFrame {
         }
 
         double grandTotal = ticketTotal + snacksSubtotal;
-        String formatted = String.format("%s%.2f", Theme.PESO, grandTotal);
+        String formatted = Pricing.money(grandTotal);
         cardTotalValue.setText(formatted);
         barTotalValue.setText(formatted);
         continueBtn.setEnabled(true);
@@ -489,8 +488,8 @@ public class SnacksScreen extends JFrame {
     private void addBreakdownRow(String label, double amount, boolean isDiscount) {
         var left = isDiscount ? new JLabel(label) : Theme.muted(label);
         String amountText = isDiscount
-                ? String.format("-%s%.2f", Theme.PESO, Math.abs(amount))
-                : String.format("%s%.2f", Theme.PESO, amount);
+                ? "-" + Pricing.money(Math.abs(amount))
+                : Pricing.money(amount);
         var right = new JLabel(amountText);
         if (isDiscount) {
             left.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS);
@@ -511,7 +510,7 @@ public class SnacksScreen extends JFrame {
         for (SnackItem item : SNACK_CATALOG) {
             sum += snackCounts.getOrDefault(item.name(), 0) * item.price();
         }
-        return roundCents(sum);
+        return Pricing.roundCents(sum);
     }
 
     private List<PaymentScreen.SnackLine> selectedSnackLines() {
@@ -519,7 +518,7 @@ public class SnacksScreen extends JFrame {
         for (SnackItem item : SNACK_CATALOG) {
             int qty = snackCounts.getOrDefault(item.name(), 0);
             if (qty > 0) {
-                lines.add(new PaymentScreen.SnackLine(item.name(), qty, roundCents(qty * item.price())));
+                lines.add(new PaymentScreen.SnackLine(item.name(), qty, Pricing.roundCents(qty * item.price())));
             }
         }
         return lines;
@@ -586,10 +585,6 @@ public class SnacksScreen extends JFrame {
         sep.setAlignmentX(Component.LEFT_ALIGNMENT);
         sep.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
         return sep;
-    }
-
-    private static double roundCents(double value) {
-        return Math.round(value * 100.0) / 100.0;
     }
 
     private static ImageIcon loadPosterIcon(String posterPath, int targetW, int targetH) {
