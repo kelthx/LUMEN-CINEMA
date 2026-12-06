@@ -34,7 +34,6 @@ public class MovieSelectionScreen extends JFrame {
     static final int ARC = 12; // corner radius
     static final int FIELD_PAD = 10; // vertical padding in inputs
 
-
     public static void installTheme() {
         FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
         FlatDarkLaf.setup();
@@ -183,7 +182,6 @@ public class MovieSelectionScreen extends JFrame {
     // Database loading
     // =========================================================================
 
-
     public void refreshFromDb() {
         loadMovies(Database.getAllMovies());
     }
@@ -254,7 +252,7 @@ public class MovieSelectionScreen extends JFrame {
         info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
         info.setOpaque(false);
         info.setBorder(new EmptyBorder(10, 0, 6, 0));
-        for (var c : new JComponent[]{ titleLabel, formatBadge, hallLabel, showtime }) {
+        for (var c : new JComponent[] { titleLabel, formatBadge, hallLabel, showtime }) {
             c.setAlignmentX(Component.LEFT_ALIGNMENT);
             c.setMaximumSize(new Dimension(POSTER_W, c.getPreferredSize().height));
             info.add(c);
@@ -302,7 +300,7 @@ public class MovieSelectionScreen extends JFrame {
                 new Insets(16, 16, 16, 16),
                 UIManager.getColor("Component.borderColor"), 1, ARC));
         card.add(poster, BorderLayout.NORTH);
-        card.add(info,   BorderLayout.CENTER);
+        card.add(info, BorderLayout.CENTER);
         card.add(bottom, BorderLayout.SOUTH);
         int cardH = Math.max(456, card.getPreferredSize().height);
         card.setPreferredSize(new Dimension(CARD_W, cardH));
@@ -371,17 +369,9 @@ public class MovieSelectionScreen extends JFrame {
     // Actions
     // =========================================================================
 
-
     private void onSelectMovie(Movie m) {
-        // TODO: new SeatSelectorScreen(currentUser, m).setVisible(true); dispose();
-        String synopsis = (m.description() == null || m.description().isBlank())
-                ? "No description provided."
-                : m.description();
-        String details = String.format(
-                "%s%nFormat: %s  |  Hall: %s%nSchedule: %s at %s%nPrice: %s%.2f%n%n%s%n%n(Seat selector screen not implemented yet.)",
-                m.title(), m.format(), m.hall(), m.showDate(), m.showTime(), PESO, m.price(), synopsis);
-        ImageIcon preview = loadPosterIcon(m.posterPath(), 120, 180);
-        JOptionPane.showMessageDialog(this, details, m.title(), JOptionPane.INFORMATION_MESSAGE, preview);
+        new BuyTicketsScreen(currentUser, m).setVisible(true);
+        dispose();
     }
 
     private void onBack() {
