@@ -361,13 +361,9 @@ public class BuyTicketsScreen extends JFrame {
         var back = padded(new JButton("\u2190 Back"));
         back.addActionListener(e -> onBack());
 
-        var reset = padded(new JButton("Start over"));
-        reset.addActionListener(e -> onReset());
-
-        var left = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        var left = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         left.setOpaque(false);
         left.add(back);
-        left.add(reset);
 
         var totalCap = muted("TOTAL");
         totalCap.putClientProperty(FlatClientProperties.STYLE,
@@ -484,13 +480,6 @@ public class BuyTicketsScreen extends JFrame {
     private void onBack() {
         new MovieSelectionScreen(currentUser).setVisible(true);
         dispose();
-    }
-
-    private void onReset() {
-        regularQty = 0;
-        studentQty = 0;
-        seniorQty  = 0;
-        refreshSummary();
     }
 
     private void onChooseSeats() {
