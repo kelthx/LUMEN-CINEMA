@@ -20,8 +20,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Buy Tickets screen — shown after selecting a movie on {@link MovieSelectionScreen}.
- * Lets the customer pick quantities for Regular, Student (10% off), and Senior/PWD (20% off)
+ * Buy Tickets screen — shown after selecting a movie on
+ * {@link MovieSelectionScreen}.
+ * Lets the customer pick quantities for Regular, Student (10% off), and
+ * Senior/PWD (20% off)
  * tickets with a live order summary before proceeding to seat selection.
  *
  * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
@@ -29,16 +31,16 @@ import java.util.Map;
 public class BuyTicketsScreen extends JFrame {
 
     // ---- Shared style: copy this block into every screen -------------------
-    static final String ACCENT    = "#6366F1";   // indigo
-    static final int    ARC       = 12;          // corner radius
-    static final int    FIELD_PAD = 10;          // vertical padding in inputs
+    static final String ACCENT = "#6366F1"; // indigo
+    static final int ARC = 12; // corner radius
+    static final int FIELD_PAD = 10; // vertical padding in inputs
 
     public static void installTheme() {
         FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
         FlatDarkLaf.setup();
-        UIManager.put("Component.arc",        ARC);
-        UIManager.put("Button.arc",           ARC);
-        UIManager.put("TextComponent.arc",    ARC);
+        UIManager.put("Component.arc", ARC);
+        UIManager.put("Button.arc", ARC);
+        UIManager.put("TextComponent.arc", ARC);
         UIManager.put("Component.focusWidth", 1);
     }
 
@@ -66,7 +68,7 @@ public class BuyTicketsScreen extends JFrame {
     private static final int MAX_TICKETS = 8;
 
     private static final double STUDENT_DISCOUNT = 0.10;
-    private static final double SENIOR_DISCOUNT  = 0.20;
+    private static final double SENIOR_DISCOUNT = 0.20;
 
     private static final int THUMB_W = 64; // exact 2:3 aspect ratio
     private static final int THUMB_H = 96;
@@ -76,16 +78,17 @@ public class BuyTicketsScreen extends JFrame {
 
     private int regularQty = 1;
     private int studentQty = 0;
-    private int seniorQty  = 0;
+    private int seniorQty = 0;
 
     private TicketRowRefs regularRow;
     private TicketRowRefs studentRow;
     private TicketRowRefs seniorRow;
 
     private final JPanel breakdownPanel = new JPanel();
+    private JPanel summaryCard;
     private final JLabel cardTotalValue = new JLabel();
-    private final JLabel barTotalValue  = new JLabel();
-    private final JButton chooseSeats   = new JButton("Choose Seats \u2192");
+    private final JLabel barTotalValue = new JLabel();
+    private final JButton chooseSeats = new JButton("Choose Seats \u2192");
 
     public BuyTicketsScreen() {
         this(Database.getDefaultAccountByRole(Database.ROLE_USER), defaultPreviewMovie());
@@ -101,7 +104,7 @@ public class BuyTicketsScreen extends JFrame {
         this.movie = movie != null ? movie : defaultPreviewMovie();
         this.regularQty = Math.max(0, regularQty);
         this.studentQty = Math.max(0, studentQty);
-        this.seniorQty  = Math.max(0, seniorQty);
+        this.seniorQty = Math.max(0, seniorQty);
 
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setContentPane(buildRoot());
@@ -118,7 +121,7 @@ public class BuyTicketsScreen extends JFrame {
     private JPanel buildRoot() {
         var root = new JPanel(new BorderLayout());
         root.add(buildTopBar(), BorderLayout.NORTH);
-        root.add(buildBody(),   BorderLayout.CENTER);
+        root.add(buildBody(), BorderLayout.CENTER);
         root.add(buildFooter(), BorderLayout.SOUTH);
         return root;
     }
@@ -136,7 +139,7 @@ public class BuyTicketsScreen extends JFrame {
         var left = new JPanel();
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
         left.setOpaque(false);
-        for (var c : new JComponent[]{ brand, heading, sub }) {
+        for (var c : new JComponent[] { brand, heading, sub }) {
             c.setAlignmentX(Component.LEFT_ALIGNMENT);
             left.add(c);
             left.add(Box.createVerticalStrut(2));
@@ -153,29 +156,26 @@ public class BuyTicketsScreen extends JFrame {
     private JPanel buildBody() {
         double basePrice = Math.max(0, movie.price());
         double studentPrice = roundCents(basePrice * (1.0 - STUDENT_DISCOUNT));
-        double seniorPrice  = roundCents(basePrice * (1.0 - SENIOR_DISCOUNT));
+        double seniorPrice = roundCents(basePrice * (1.0 - SENIOR_DISCOUNT));
 
         regularRow = createTicketRow(
                 "Regular",
                 "Standard cinema admission",
                 basePrice,
                 () -> regularQty,
-                val -> regularQty = val
-        );
+                val -> regularQty = val);
         studentRow = createTicketRow(
                 "Student (10% Off)",
                 "Show valid student ID at the entrance",
                 studentPrice,
                 () -> studentQty,
-                val -> studentQty = val
-        );
+                val -> studentQty = val);
         seniorRow = createTicketRow(
                 "Senior / PWD (20% Off)",
                 "Show valid Senior Citizen or PWD ID at the entrance",
                 seniorPrice,
                 () -> seniorQty,
-                val -> seniorQty = val
-        );
+                val -> seniorQty = val);
 
         var list = new JPanel();
         list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
@@ -208,8 +208,7 @@ public class BuyTicketsScreen extends JFrame {
             String subtitle,
             double unitPrice,
             java.util.function.IntSupplier getter,
-            java.util.function.IntConsumer setter
-    ) {
+            java.util.function.IntConsumer setter) {
         var nameLabel = new JLabel(name);
         nameLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold +2");
         var subLabel = muted(subtitle);
@@ -273,12 +272,29 @@ public class BuyTicketsScreen extends JFrame {
     }
 
     private JPanel buildSummaryCard() {
-        var card = new JPanel();
+        var card = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(new Color(0x2D, 0x2F, 0x34));
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), ARC, ARC));
+                g2.dispose();
+                super.paintComponent(g);
+            }
+
+            @Override
+            public Dimension getPreferredSize() {
+                Dimension d = super.getPreferredSize();
+                return new Dimension(310, d.height);
+            }
+        };
+        card.setOpaque(false);
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setPreferredSize(new Dimension(310, 0));
         card.setBorder(new FlatLineBorder(
                 new Insets(18, 18, 18, 18),
                 UIManager.getColor("Component.borderColor"), 1, ARC));
+        this.summaryCard = card;
 
         // ---- Movie header with 2:3 poster thumbnail ------------------------
         var poster = new JLabel();
@@ -296,7 +312,7 @@ public class BuyTicketsScreen extends JFrame {
                     "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + ARC);
         }
 
-        var movieTitle = new JLabel(movie.title());
+        var movieTitle = new JLabel("<html><body style='width: 170px'>" + escapeHtml(movie.title()) + "</body></html>");
         movieTitle.putClientProperty(FlatClientProperties.STYLE, "font: bold +2");
         movieTitle.setToolTipText(movie.title());
 
@@ -318,6 +334,7 @@ public class BuyTicketsScreen extends JFrame {
         header.add(poster, BorderLayout.WEST);
         header.add(movieMeta, BorderLayout.CENTER);
         header.setAlignmentX(Component.LEFT_ALIGNMENT);
+        header.setMaximumSize(new Dimension(Integer.MAX_VALUE, header.getPreferredSize().height));
 
         card.add(header);
         card.add(Box.createVerticalStrut(14));
@@ -355,6 +372,7 @@ public class BuyTicketsScreen extends JFrame {
         totalRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         totalRow.add(totalLbl, BorderLayout.WEST);
         totalRow.add(cardTotalValue, BorderLayout.EAST);
+        totalRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, totalRow.getPreferredSize().height));
         card.add(totalRow);
 
         // Wrap in BorderLayout so preferred height fits content naturally
@@ -391,7 +409,7 @@ public class BuyTicketsScreen extends JFrame {
 
         var bar = new JPanel(new BorderLayout());
         bar.setBorder(new EmptyBorder(14, 24, 16, 24));
-        bar.add(left,  BorderLayout.WEST);
+        bar.add(left, BorderLayout.WEST);
         bar.add(right, BorderLayout.EAST);
 
         var wrapper = new JPanel(new BorderLayout());
@@ -410,15 +428,15 @@ public class BuyTicketsScreen extends JFrame {
 
         updateRowState(regularRow, regularQty, canAdd);
         updateRowState(studentRow, studentQty, canAdd);
-        updateRowState(seniorRow,  seniorQty,  canAdd);
+        updateRowState(seniorRow, seniorQty, canAdd);
 
         double basePrice = Math.max(0, movie.price());
         double studentUnit = roundCents(basePrice * (1.0 - STUDENT_DISCOUNT));
-        double seniorUnit  = roundCents(basePrice * (1.0 - SENIOR_DISCOUNT));
+        double seniorUnit = roundCents(basePrice * (1.0 - SENIOR_DISCOUNT));
 
         double regularSub = regularQty * basePrice;
         double studentSub = studentQty * studentUnit;
-        double seniorSub  = seniorQty * seniorUnit;
+        double seniorSub = seniorQty * seniorUnit;
         double discountTotal = (studentQty * (basePrice - studentUnit))
                 + (seniorQty * (basePrice - seniorUnit));
         double grandTotal = regularSub + studentSub + seniorSub;
@@ -429,9 +447,12 @@ public class BuyTicketsScreen extends JFrame {
             empty.setAlignmentX(Component.LEFT_ALIGNMENT);
             breakdownPanel.add(empty);
         } else {
-            if (regularQty > 0) addBreakdownRow(regularQty + " \u00D7 Regular", regularSub, false);
-            if (studentQty > 0) addBreakdownRow(studentQty + " \u00D7 Student", studentSub, false);
-            if (seniorQty > 0)  addBreakdownRow(seniorQty  + " \u00D7 Senior / PWD", seniorSub, false);
+            if (regularQty > 0)
+                addBreakdownRow(regularQty + " \u00D7 Regular", regularSub, false);
+            if (studentQty > 0)
+                addBreakdownRow(studentQty + " \u00D7 Student", studentSub, false);
+            if (seniorQty > 0)
+                addBreakdownRow(seniorQty + " \u00D7 Senior / PWD", seniorSub, false);
             if (discountTotal > 0) {
                 breakdownPanel.add(Box.createVerticalStrut(4));
                 addBreakdownRow("Discounts saved", -discountTotal, true);
@@ -439,6 +460,10 @@ public class BuyTicketsScreen extends JFrame {
         }
         breakdownPanel.revalidate();
         breakdownPanel.repaint();
+        if (summaryCard != null) {
+            summaryCard.revalidate();
+            summaryCard.repaint();
+        }
 
         String formattedTotal = String.format("%s%.2f", PESO, grandTotal);
         cardTotalValue.setText(formattedTotal);
@@ -466,7 +491,7 @@ public class BuyTicketsScreen extends JFrame {
         var row = new JPanel(new BorderLayout());
         row.setOpaque(false);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
-        row.add(left,  BorderLayout.WEST);
+        row.add(left, BorderLayout.WEST);
         row.add(right, BorderLayout.EAST);
         breakdownPanel.add(row);
         breakdownPanel.add(Box.createVerticalStrut(4));
@@ -492,7 +517,7 @@ public class BuyTicketsScreen extends JFrame {
     private void onChooseSeats() {
         double basePrice = Math.max(0, movie.price());
         double studentUnit = roundCents(basePrice * (1.0 - STUDENT_DISCOUNT));
-        double seniorUnit  = roundCents(basePrice * (1.0 - SENIOR_DISCOUNT));
+        double seniorUnit = roundCents(basePrice * (1.0 - SENIOR_DISCOUNT));
         double total = regularQty * basePrice + studentQty * studentUnit + seniorQty * seniorUnit;
         double discount = studentQty * (basePrice - studentUnit) + seniorQty * (basePrice - seniorUnit);
 
@@ -504,6 +529,12 @@ public class BuyTicketsScreen extends JFrame {
     // =========================================================================
     // Helpers
     // =========================================================================
+
+    private static String escapeHtml(String s) {
+        if (s == null)
+            return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
 
     private static JPanel metaRow(String key, String value) {
         var k = muted(key);
@@ -528,16 +559,19 @@ public class BuyTicketsScreen extends JFrame {
     }
 
     private static ImageIcon loadPosterIcon(String posterPath, int targetW, int targetH) {
-        if (posterPath == null || posterPath.isBlank()) return null;
+        if (posterPath == null || posterPath.isBlank())
+            return null;
         File direct = new File(posterPath);
         File file = direct.isFile()
                 ? direct
                 : new File("src" + File.separator + "assets" + File.separator + "posters", direct.getName());
-        if (!file.isFile()) return null;
+        if (!file.isFile())
+            return null;
 
         try {
             BufferedImage src = ImageIO.read(file);
-            if (src == null) return null;
+            if (src == null)
+                return null;
 
             double targetRatio = (double) targetW / targetH;
             double srcRatio = (double) src.getWidth() / src.getHeight();
@@ -567,13 +601,15 @@ public class BuyTicketsScreen extends JFrame {
     private static Movie defaultPreviewMovie() {
         List<Movie> movies = Database.getAllMovies();
         for (Movie m : movies) {
-            if (!m.comingSoon()) return m;
+            if (!m.comingSoon())
+                return m;
         }
         return new Movie(0, "Sample Movie", "", "src/assets/posters/poster1.png",
                 "Regular", "Cinema 1", "2026-12-06", "14:30", 300.00, false, 0);
     }
 
-    private record TicketRowRefs(JPanel panel, JButton minus, JLabel qtyLabel, JButton plus) {}
+    private record TicketRowRefs(JPanel panel, JButton minus, JLabel qtyLabel, JButton plus) {
+    }
 
     public static void main(String[] args) {
         Database.init();

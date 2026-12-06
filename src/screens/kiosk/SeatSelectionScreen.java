@@ -350,9 +350,25 @@ public class SeatSelectionScreen extends JFrame {
     }
 
     private JPanel buildSummaryCard() {
-        var card = new JPanel();
+        var card = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(new Color(0x2D, 0x2F, 0x34));
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), ARC, ARC));
+                g2.dispose();
+                super.paintComponent(g);
+            }
+
+            @Override
+            public Dimension getPreferredSize() {
+                Dimension d = super.getPreferredSize();
+                return new Dimension(310, d.height);
+            }
+        };
+        card.setOpaque(false);
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setPreferredSize(new Dimension(310, 0));
         card.setBorder(new FlatLineBorder(
                 new Insets(18, 18, 18, 18),
                 UIManager.getColor("Component.borderColor"), 1, ARC));
@@ -373,7 +389,7 @@ public class SeatSelectionScreen extends JFrame {
                     "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + ARC);
         }
 
-        var movieTitle = new JLabel(movie.title());
+        var movieTitle = new JLabel("<html><body style='width: 170px'>" + escapeHtml(movie.title()) + "</body></html>");
         movieTitle.putClientProperty(FlatClientProperties.STYLE, "font: bold +2");
         movieTitle.setToolTipText(movie.title());
 
@@ -395,6 +411,7 @@ public class SeatSelectionScreen extends JFrame {
         header.add(poster,    BorderLayout.WEST);
         header.add(movieMeta, BorderLayout.CENTER);
         header.setAlignmentX(Component.LEFT_ALIGNMENT);
+        header.setMaximumSize(new Dimension(Integer.MAX_VALUE, header.getPreferredSize().height));
 
         card.add(header);
         card.add(Box.createVerticalStrut(14));
@@ -433,6 +450,7 @@ public class SeatSelectionScreen extends JFrame {
         totalRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         totalRow.add(totalLbl, BorderLayout.WEST);
         totalRow.add(totalVal, BorderLayout.EAST);
+        totalRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, totalRow.getPreferredSize().height));
         card.add(totalRow);
 
         var shell = new JPanel(new BorderLayout());
@@ -751,6 +769,11 @@ public class SeatSelectionScreen extends JFrame {
         } catch (NumberFormatException | IndexOutOfBoundsException e) {
             return 0;
         }
+    }
+
+    private static String escapeHtml(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     private static JPanel metaRow(String key, String value) {
