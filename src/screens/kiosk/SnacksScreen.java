@@ -550,13 +550,15 @@ public class SnacksScreen extends JFrame {
         return roundCents(sum);
     }
 
-    private String formattedSnacksSummary() {
-        List<String> parts = new ArrayList<>();
+    private List<PaymentScreen.SnackLine> selectedSnackLines() {
+        List<PaymentScreen.SnackLine> lines = new ArrayList<>();
         for (SnackItem item : SNACK_CATALOG) {
             int qty = snackCounts.getOrDefault(item.name(), 0);
-            if (qty > 0) parts.add(qty + "x " + item.name());
+            if (qty > 0) {
+                lines.add(new PaymentScreen.SnackLine(item.name(), qty, roundCents(qty * item.price())));
+            }
         }
-        return String.join(", ", parts);
+        return lines;
     }
 
     // =========================================================================
@@ -574,27 +576,20 @@ public class SnacksScreen extends JFrame {
             snackCounts.put(item.name(), 0);
         }
         refreshSummary();
-        proceedToCheckout("", 0.0);
+        new PaymentScreen(currentUser, movie, regularQty, studentQty, seniorQty,
+                discount, ticketTotal, selectedSeats, Map.of(), List.of(), 0.0).setVisible(true);
+        dispose();
     }
 
     private void onContinue() {
-        proceedToCheckout(formattedSnacksSummary(), computeSnacksTotal());
-    }
-
-    private void proceedToCheckout(String snacksText, double snacksTotal) {
-        double grandTotal = ticketTotal + snacksTotal;
-
-        // TODO: Open Checkout / Payment screen with currentUser, movie, ticket counts, selectedSeats, snacksText, discount, ticketTotal, snacksTotal, grandTotal
-        var msg = new StringBuilder();
-        msg.append(movie.title()).append(" (").append(movie.format()).append(")\n");
-        msg.append(movie.showDate()).append(" at ").append(movie.showTime())
-           .append(" \u00B7 ").append(movie.hall()).append("\n");
-        msg.append("Seats: ").append(selectedSeats.isEmpty() ? "\u2014" : String.join(", ", selectedSeats)).append("\n");
-        msg.append("Snacks: ").append(snacksText.isEmpty() ? "None" : snacksText).append("\n\n");
-        msg.append(String.format("Total: %s%.2f%n%n(Payment / Checkout screen coming next.)", PESO, grandTotal));
-
-        JOptionPane.showMessageDialog(this, msg.toString(), "Order Summary",
-                JOptionPane.INFORMATION_MESSAGE);
+        Map<String, Integer> chosen = new LinkedHashMap<>();
+        for (var e : snackCounts.entrySet()) {
+            if (e.getValue() > 0) chosen.put(e.getKey(), e.getValue());
+        }
+        new PaymentScreen(currentUser, movie, regularQty, studentQty, seniorQty,
+                discount, ticketTotal, selectedSeats, chosen, selectedSnackLines(), computeSnacksTotal())
+                .setVisible(true);
+        dispose();
     }
 
     // =========================================================================

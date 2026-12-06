@@ -545,32 +545,12 @@ public final class Database {
      * for {@code movieId} by non-cancelled bookings ({@code QUEUED} or {@code PAID}).
      */
     public static Set<String> getTakenSeats(int movieId) {
-        Set<String> taken = new HashSet<>();
-        if (movieId <= 0) return taken;
-
-        String sql = """
-                SELECT seats
-                FROM bookings
-                WHERE movie_id = ? AND status IN (?, ?)
-                """;
-        try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, movieId);
-            ps.setString(2, BOOKING_QUEUED);
-            ps.setString(3, BOOKING_PAID);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    String raw = rs.getString("seats");
-                    if (raw == null || raw.isBlank()) continue;
-                    for (String part : raw.split(",")) {
-                        String code = part.trim().toUpperCase(Locale.ROOT);
-                        if (!code.isEmpty()) taken.add(code);
-                    }
-                }
-            }
+        if (movieId <= 0) return Set.of();
+        try (Connection conn = connect()) {
+            return loadTakenSeats(conn, movieId);
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to load taken seats", e);
         }
-        return taken;
     }
 
     public static List<Booking> getBookingsByAccount(int accountId) {
@@ -599,12 +579,185 @@ public final class Database {
         return list;
     }
 
-    public static void updateBookingStatus(int bookingId, String newStatus) {
-        String sql = "UPDATE bookings SET status = ?, sold_at = datetime('now', 'localtime') WHERE id = ?";
-        try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, newStatus);
-            ps.setInt(2, bookingId);
+    /**
+     * Inserts a booking inside a transaction, rejects conflicting seats, generates
+     * a sequential {@code LMN-XXXXX} code, and updates {@code movies.seats_sold}.
+     */
+    public static Booking createBooking(
+            int accountId,
+            int movieId,
+            String seats,
+            String ticketTypes,
+            int seatCount,
+            String snacks,
+            double discount,
+            double total,
+            String paymentMethod,
+            double paymentFee,
+            String status
+    ) {
+        String cleanSeats = seats == null ? "" : seats.trim();
+        String cleanTypes = ticketTypes == null ? "" : ticketTypes.trim();
+        String cleanSnacks = snacks == null ? "" : snacks.trim();
+        String cleanMethod = paymentMethod == null ? "" : paymentMethod.trim();
+        String finalStatus = (status == null || status.isBlank()) ? BOOKING_PAID : status;
+
+        try (Connection conn = connect()) {
+            conn.setAutoCommit(false);
+            try {
+                Set<String> alreadyTaken = loadTakenSeats(conn, movieId);
+                for (String part : cleanSeats.split(",")) {
+                    String code = part.trim().toUpperCase(Locale.ROOT);
+                    if (!code.isEmpty() && alreadyTaken.contains(code)) {
+                        throw new IllegalStateException("Seat " + code + " was just booked by someone else.");
+                    }
+                }
+
+                String bookingCode = generateBookingCode(conn);
+                String insertSql = """
+                        INSERT INTO bookings
+                            (code, account_id, movie_id, seats, ticket_types, seat_count,
+                             snacks, discount, total, payment_method, payment_fee, status)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """;
+                int bookingId;
+                try (PreparedStatement ps = conn.prepareStatement(insertSql, Statement.RETURN_GENERATED_KEYS)) {
+                    ps.setString(1, bookingCode);
+                    ps.setInt(2, accountId);
+                    ps.setInt(3, movieId);
+                    ps.setString(4, cleanSeats);
+                    ps.setString(5, cleanTypes);
+                    ps.setInt(6, Math.max(1, seatCount));
+                    ps.setString(7, cleanSnacks);
+                    ps.setDouble(8, discount);
+                    ps.setDouble(9, total);
+                    ps.setString(10, cleanMethod);
+                    ps.setDouble(11, paymentFee);
+                    ps.setString(12, finalStatus);
+                    ps.executeUpdate();
+                    try (ResultSet keys = ps.getGeneratedKeys()) {
+                        bookingId = keys.next() ? keys.getInt(1) : 0;
+                    }
+                }
+
+                syncSeatsSold(conn, movieId);
+                Booking created = findBookingById(conn, bookingId);
+                conn.commit();
+                return created;
+            } catch (RuntimeException | SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to create booking", e);
+        }
+    }
+
+    private static Set<String> loadTakenSeats(Connection conn, int movieId) throws SQLException {
+        Set<String> taken = new HashSet<>();
+        String sql = "SELECT seats FROM bookings WHERE movie_id = ? AND status IN (?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, movieId);
+            ps.setString(2, BOOKING_QUEUED);
+            ps.setString(3, BOOKING_PAID);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String raw = rs.getString("seats");
+                    if (raw == null || raw.isBlank()) continue;
+                    for (String part : raw.split(",")) {
+                        String code = part.trim().toUpperCase(Locale.ROOT);
+                        if (!code.isEmpty()) taken.add(code);
+                    }
+                }
+            }
+        }
+        return taken;
+    }
+
+    private static String generateBookingCode(Connection conn) throws SQLException {
+        int max = 0;
+        try (PreparedStatement ps = conn.prepareStatement("SELECT code FROM bookings WHERE code LIKE 'LMN-%'")) {
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String c = rs.getString(1);
+                    int dash = c.indexOf('-');
+                    if (dash >= 0 && dash + 1 < c.length()) {
+                        try {
+                            int num = Integer.parseInt(c.substring(dash + 1));
+                            if (num > max) max = num;
+                        } catch (NumberFormatException ignored) {
+                            // Ignore non-numeric custom codes
+                        }
+                    }
+                }
+            }
+        }
+        return String.format("LMN-%05d", max + 1);
+    }
+
+    private static void syncSeatsSold(Connection conn, int movieId) throws SQLException {
+        String sql = """
+                UPDATE movies
+                SET seats_sold = COALESCE(
+                    (SELECT SUM(seat_count) FROM bookings WHERE movie_id = ? AND status = ?),
+                    0
+                )
+                WHERE id = ?
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, movieId);
+            ps.setString(2, BOOKING_PAID);
+            ps.setInt(3, movieId);
             ps.executeUpdate();
+        }
+    }
+
+    private static Booking findBookingById(Connection conn, int bookingId) throws SQLException {
+        String sql = """
+                SELECT b.id, b.code, b.account_id, a.serial_no,
+                       (a.first_name || ' ' || a.last_name) AS customer_name,
+                       b.movie_id, m.title AS movie_title, m.show_date, m.show_time, m.hall, m.format,
+                       b.seats, b.ticket_types, b.seat_count, b.snacks,
+                       b.discount, b.total, b.payment_method, b.payment_fee,
+                       b.status, b.sold_at
+                FROM bookings b
+                JOIN accounts a ON a.id = b.account_id
+                JOIN movies m   ON m.id = b.movie_id
+                WHERE b.id = ?
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, bookingId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? mapBooking(rs) : null;
+            }
+        }
+    }
+
+    public static void updateBookingStatus(int bookingId, String newStatus) {
+        try (Connection conn = connect()) {
+            conn.setAutoCommit(false);
+            try {
+                int movieId = 0;
+                try (PreparedStatement lookup = conn.prepareStatement("SELECT movie_id FROM bookings WHERE id = ?")) {
+                    lookup.setInt(1, bookingId);
+                    try (ResultSet rs = lookup.executeQuery()) {
+                        if (rs.next()) movieId = rs.getInt(1);
+                    }
+                }
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE bookings SET status = ?, sold_at = datetime('now', 'localtime') WHERE id = ?")) {
+                    ps.setString(1, newStatus);
+                    ps.setInt(2, bookingId);
+                    ps.executeUpdate();
+                }
+                if (movieId > 0) {
+                    syncSeatsSold(conn, movieId);
+                }
+                conn.commit();
+            } catch (RuntimeException | SQLException e) {
+                conn.rollback();
+                throw e;
+            }
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to update booking status", e);
         }
