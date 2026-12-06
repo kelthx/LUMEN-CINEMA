@@ -117,6 +117,19 @@ public class SeatSelectionScreen extends JFrame {
             double discount,
             double total
     ) {
+        this(currentUser, movie, regularQty, studentQty, seniorQty, discount, total, List.of());
+    }
+
+    public SeatSelectionScreen(
+            Account currentUser,
+            Movie movie,
+            int regularQty,
+            int studentQty,
+            int seniorQty,
+            double discount,
+            double total,
+            List<String> initialSelectedSeats
+    ) {
         super("Lumen Cinema \u2014 Seat Selection");
         this.currentUser   = currentUser;
         this.movie         = movie != null ? movie : defaultPreviewMovie();
@@ -135,6 +148,14 @@ public class SeatSelectionScreen extends JFrame {
 
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setContentPane(buildRoot());
+        if (initialSelectedSeats != null) {
+            for (String code : initialSelectedSeats) {
+                if (seatButtons.containsKey(code) && !takenSeats.contains(code)
+                        && !selectedSeats.contains(code) && selectedSeats.size() < requiredSeats) {
+                    selectedSeats.add(code);
+                }
+            }
+        }
         setSize(1120, 700);
         setMinimumSize(new Dimension(880, 580));
         setLocationRelativeTo(null);
@@ -585,11 +606,15 @@ public class SeatSelectionScreen extends JFrame {
         continueBtn.setEnabled(complete);
     }
 
-    private String formattedSelectedSeats() {
-        if (selectedSeats.isEmpty()) return "";
+    private List<String> sortedSelectedSeats() {
         List<String> sorted = new ArrayList<>(selectedSeats);
         sorted.sort(SEAT_ORDER);
-        return String.join(", ", sorted);
+        return sorted;
+    }
+
+    private String formattedSelectedSeats() {
+        if (selectedSeats.isEmpty()) return "";
+        return String.join(", ", sortedSelectedSeats());
     }
 
     // =========================================================================
@@ -602,17 +627,9 @@ public class SeatSelectionScreen extends JFrame {
     }
 
     private void onContinue() {
-        String seats = formattedSelectedSeats();
-        // TODO: Open next checkout step (Snacks / Payment) passing currentUser, movie, ticket breakdown, seats, discount, total.
-        var msg = new StringBuilder();
-        msg.append(movie.title()).append(" (").append(movie.format()).append(")\n");
-        msg.append(movie.showDate()).append(" at ").append(movie.showTime())
-           .append(" \u00B7 ").append(movie.hall()).append("\n\n");
-        msg.append("Seats: ").append(seats).append("\n");
-        msg.append(String.format("Total: %s%.2f%n%n(Next step coming soon.)", PESO, total));
-
-        JOptionPane.showMessageDialog(this, msg.toString(), "Seats Confirmed",
-                JOptionPane.INFORMATION_MESSAGE);
+        new SnacksScreen(currentUser, movie, regularQty, studentQty, seniorQty,
+                discount, total, sortedSelectedSeats(), Map.of()).setVisible(true);
+        dispose();
     }
 
     // =========================================================================
