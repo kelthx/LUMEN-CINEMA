@@ -5,17 +5,13 @@ import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
 import model.Account;
 import model.Movie;
+import utils.Posters;
 import utils.Pricing;
 import utils.Theme;
 
-import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.geom.RoundRectangle2D;
-import java.awt.image.BufferedImage;
-import java.io.File;
-import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 
@@ -214,7 +210,7 @@ public class MovieSelectionScreen extends JFrame {
         poster.setHorizontalAlignment(SwingConstants.CENTER);
         poster.setVerticalAlignment(SwingConstants.CENTER);
 
-        ImageIcon posterIcon = loadPosterIcon(m.posterPath(), POSTER_W, POSTER_H);
+        ImageIcon posterIcon = Posters.loadPosterIcon(m.posterPath(), POSTER_W, POSTER_H);
         if (posterIcon != null) {
             poster.setIcon(posterIcon);
         } else {
@@ -301,59 +297,6 @@ public class MovieSelectionScreen extends JFrame {
         int cardH = Math.max(456, card.getPreferredSize().height);
         card.setPreferredSize(new Dimension(CARD_W, cardH));
         return card;
-    }
-
-    /**
-     * Loads and center-crops/scales a poster file into an exact 2:3 rounded
-     * {@link ImageIcon}.
-     */
-    private static ImageIcon loadPosterIcon(String posterPath, int targetW, int targetH) {
-        if (posterPath == null || posterPath.isBlank())
-            return null;
-
-        File file = resolvePosterFile(posterPath);
-        if (file == null)
-            return null;
-
-        try {
-            BufferedImage src = ImageIO.read(file);
-            if (src == null)
-                return null;
-
-            double targetRatio = (double) targetW / targetH;
-            double srcRatio = (double) src.getWidth() / src.getHeight();
-            int sx = 0, sy = 0, sw = src.getWidth(), sh = src.getHeight();
-            if (srcRatio > targetRatio) {
-                sw = (int) Math.round(src.getHeight() * targetRatio);
-                sx = (src.getWidth() - sw) / 2;
-            } else if (srcRatio < targetRatio) {
-                sh = (int) Math.round(src.getWidth() / targetRatio);
-                sy = (src.getHeight() - sh) / 2;
-            }
-
-            BufferedImage scaled = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g2 = scaled.createGraphics();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g2.setClip(new RoundRectangle2D.Float(0, 0, targetW, targetH, Theme.ARC, Theme.ARC));
-            g2.drawImage(src, 0, 0, targetW, targetH, sx, sy, sx + sw, sy + sh, null);
-            g2.dispose();
-
-            return new ImageIcon(scaled);
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
-    private static File resolvePosterFile(String posterPath) {
-        File direct = new File(posterPath);
-        if (direct.isFile())
-            return direct;
-
-        File inAssets = new File("src" + File.separator + "assets" + File.separator + "posters",
-                direct.getName());
-        return inAssets.isFile() ? inAssets : null;
     }
 
     private static String truncate(String text, int maxLen) {

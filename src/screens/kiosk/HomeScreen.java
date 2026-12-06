@@ -4,10 +4,10 @@ import com.formdev.flatlaf.FlatClientProperties;
 import db.Database;
 import model.Account;
 import model.Booking;
+import utils.Posters;
 import utils.Pricing;
 import utils.Theme;
 
-import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
@@ -15,10 +15,6 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
-import java.io.File;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -87,7 +83,7 @@ public class HomeScreen extends JFrame {
         leftWrap.setOpaque(false);
         leftWrap.add(card);
 
-        var showcase = new PosterShowcase(pickPosters(3));
+        var showcase = new PosterShowcase(Posters.pickRandom(3));
         showcase.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         showcase.addMouseListener(new MouseAdapter() {
             @Override
@@ -101,44 +97,6 @@ public class HomeScreen extends JFrame {
         root.add(leftWrap, BorderLayout.WEST);
         root.add(showcase, BorderLayout.CENTER);
         return root;
-    }
-
-    /**
-     * Picks random readable images from the posters folder (unreadable formats are
-     * skipped).
-     */
-    private static List<BufferedImage> pickPosters(int count) {
-        File dir = null;
-        for (String path : new String[] { "src/assets/posters", "bin/assets/posters", "assets/posters" }) {
-            File f = new File(path);
-            if (f.isDirectory()) {
-                dir = f;
-                break;
-            }
-        }
-        if (dir == null)
-            return List.of();
-
-        File[] listed = dir.listFiles(File::isFile);
-        if (listed == null)
-            return List.of();
-
-        List<File> pool = new ArrayList<>(List.of(listed));
-        Collections.shuffle(pool);
-
-        List<BufferedImage> out = new ArrayList<>();
-        for (File f : pool) {
-            if (out.size() == count)
-                break;
-            try {
-                BufferedImage img = ImageIO.read(f);
-                if (img != null)
-                    out.add(img);
-            } catch (IOException ignored) {
-                // skip unreadable file
-            }
-        }
-        return out;
     }
 
     private static void addRow(JPanel p, GridBagConstraints g, JComponent c, int topGap) {
@@ -254,41 +212,11 @@ public class HomeScreen extends JFrame {
             if (idx >= images.size())
                 return null;
             if (cache[idx] == null || cacheW[idx] != w || cacheH[idx] != h) {
-                cache[idx] = cover(images.get(idx), w, h);
+                cache[idx] = Posters.cover(images.get(idx), w, h);
                 cacheW[idx] = w;
                 cacheH[idx] = h;
             }
             return cache[idx];
-        }
-
-        /**
-         * Center-crops to the target ratio, then downscales in halving steps for a
-         * clean result.
-         */
-        private static BufferedImage cover(BufferedImage src, int w, int h) {
-            double target = (double) w / h;
-            int sw = src.getWidth(), sh = src.getHeight();
-            int cw = sw, ch = sh;
-            if ((double) sw / sh > target)
-                cw = (int) Math.round(sh * target);
-            else
-                ch = (int) Math.round(sw / target);
-
-            BufferedImage cur = src.getSubimage((sw - cw) / 2, (sh - ch) / 2, cw, ch);
-            while (cur.getWidth() / 2 >= w && cur.getHeight() / 2 >= h) {
-                cur = resize(cur, cur.getWidth() / 2, cur.getHeight() / 2);
-            }
-            return resize(cur, w, h);
-        }
-
-        private static BufferedImage resize(BufferedImage src, int w, int h) {
-            var out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-            var g = out.createGraphics();
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g.drawImage(src, 0, 0, w, h, null);
-            g.dispose();
-            return out;
         }
     }
 }

@@ -5,18 +5,15 @@ import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
 import model.Account;
 import model.Movie;
+import utils.Posters;
 import utils.Pricing;
 import utils.Theme;
 
-import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.geom.QuadCurve2D;
 import java.awt.geom.RoundRectangle2D;
-import java.awt.image.BufferedImage;
-import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -32,9 +29,6 @@ import java.util.Set;
  * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
  */
 public class SeatSelectionScreen extends JFrame {
-
-    private static final int THUMB_W = 64; // exact 2:3 aspect ratio
-    private static final int THUMB_H = 96;
 
     private static final Color COLOR_ACCENT       = Color.decode(Theme.ACCENT);
     private static final Color COLOR_ACCENT_LIGHT = new Color(0x81, 0x8C, 0xF8);
@@ -374,11 +368,11 @@ public class SeatSelectionScreen extends JFrame {
 
         // ---- Movie header with 2:3 poster thumbnail ------------------------
         var poster = new JLabel();
-        poster.setPreferredSize(new Dimension(THUMB_W, THUMB_H));
-        poster.setMinimumSize(new Dimension(THUMB_W, THUMB_H));
-        poster.setMaximumSize(new Dimension(THUMB_W, THUMB_H));
+        poster.setPreferredSize(new Dimension(Posters.THUMB_W, Posters.THUMB_H));
+        poster.setMinimumSize(new Dimension(Posters.THUMB_W, Posters.THUMB_H));
+        poster.setMaximumSize(new Dimension(Posters.THUMB_W, Posters.THUMB_H));
         poster.setHorizontalAlignment(SwingConstants.CENTER);
-        ImageIcon icon = loadPosterIcon(movie.posterPath(), THUMB_W, THUMB_H);
+        ImageIcon icon = Posters.loadPosterIcon(movie.posterPath(), Posters.THUMB_W, Posters.THUMB_H);
         if (icon != null) {
             poster.setIcon(icon);
         } else {
@@ -816,49 +810,12 @@ public class SeatSelectionScreen extends JFrame {
         return sep;
     }
 
-    private static ImageIcon loadPosterIcon(String posterPath, int targetW, int targetH) {
-        if (posterPath == null || posterPath.isBlank()) return null;
-        File direct = new File(posterPath);
-        File file = direct.isFile()
-                ? direct
-                : new File("src" + File.separator + "assets" + File.separator + "posters", direct.getName());
-        if (!file.isFile()) return null;
-
-        try {
-            BufferedImage src = ImageIO.read(file);
-            if (src == null) return null;
-
-            double targetRatio = (double) targetW / targetH;
-            double srcRatio = (double) src.getWidth() / src.getHeight();
-            int sx = 0, sy = 0, sw = src.getWidth(), sh = src.getHeight();
-            if (srcRatio > targetRatio) {
-                sw = (int) Math.round(src.getHeight() * targetRatio);
-                sx = (src.getWidth() - sw) / 2;
-            } else if (srcRatio < targetRatio) {
-                sh = (int) Math.round(src.getWidth() / targetRatio);
-                sy = (src.getHeight() - sh) / 2;
-            }
-
-            BufferedImage scaled = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g2 = scaled.createGraphics();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g2.setClip(new RoundRectangle2D.Float(0, 0, targetW, targetH, Theme.ARC, Theme.ARC));
-            g2.drawImage(src, 0, 0, targetW, targetH, sx, sy, sx + sw, sy + sh, null);
-            g2.dispose();
-            return new ImageIcon(scaled);
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
     private static Movie defaultPreviewMovie() {
         List<Movie> movies = Database.getAllMovies();
         for (Movie m : movies) {
             if (!m.comingSoon()) return m;
         }
-        return new Movie(0, "Sample Movie", "", "src/assets/posters/poster1.png",
+        return new Movie(0, "Sample Movie", "", Posters.path("poster1.png"),
                 "Regular", "Cinema 1", "2026-12-06", "14:30", 300.00, false, 0);
     }
 

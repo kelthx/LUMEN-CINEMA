@@ -6,6 +6,7 @@ import db.Database;
 import model.Account;
 import model.Booking;
 import model.Movie;
+import utils.Posters;
 import utils.Pricing;
 import utils.Theme;
 
@@ -20,10 +21,6 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.QuadCurve2D;
 import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.Year;
@@ -544,7 +541,7 @@ public class AdminPanel extends JFrame {
         posterBtn.putClientProperty(FlatClientProperties.STYLE,
                 "margin: " + Theme.FIELD_PAD + ",12," + Theme.FIELD_PAD + ",12");
         posterBtn.addActionListener(e -> {
-            File initialDir = new File("src" + File.separator + "assets" + File.separator + "posters");
+            File initialDir = Posters.DIR.toFile();
             if (!initialDir.exists()) initialDir.mkdirs();
             var chooser = new JFileChooser(initialDir);
             chooser.setDialogTitle("Select a movie poster");
@@ -789,7 +786,7 @@ public class AdminPanel extends JFrame {
                 continue;
             }
 
-            String posterPath = storePosterFile(posterFile[0]);
+            String posterPath = Posters.store(posterFile[0]);
             String selectedFormat = (String) format.getSelectedItem();
             String selectedHall = (String) hall.getSelectedItem();
 
@@ -1128,37 +1125,6 @@ public class AdminPanel extends JFrame {
             int x = (w - fm.stringWidth(colText)) / 2;
             int y = (h - fm.getHeight()) / 2 + fm.getAscent();
             g2.drawString(colText, x, y);
-        }
-    }
-
-    private static String storePosterFile(File selected) {
-        if (selected == null)
-            return "";
-        Path postersDir = Path.of("src", "assets", "posters").toAbsolutePath().normalize();
-        Path source = selected.toPath().toAbsolutePath().normalize();
-
-        if (source.startsWith(postersDir)) {
-            return "src/assets/posters/" + postersDir.relativize(source).toString().replace('\\', '/');
-        }
-
-        try {
-            Files.createDirectories(postersDir);
-            String fileName = selected.getName();
-            Path target = postersDir.resolve(fileName);
-            if (Files.exists(target)) {
-                String stem = fileName;
-                String ext = "";
-                int dot = fileName.lastIndexOf('.');
-                if (dot > 0) {
-                    stem = fileName.substring(0, dot);
-                    ext = fileName.substring(dot);
-                }
-                target = postersDir.resolve(stem + "_" + System.currentTimeMillis() + ext);
-            }
-            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
-            return "src/assets/posters/" + target.getFileName();
-        } catch (IOException e) {
-            return selected.getAbsolutePath();
         }
     }
 
