@@ -20,7 +20,10 @@ import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * SQLite database setup and data access layer for Lumen Cinema.
@@ -535,6 +538,39 @@ public final class Database {
             throw new IllegalStateException("Failed to load bookings", e);
         }
         return list;
+    }
+
+    /**
+     * Returns the set of uppercase seat codes (e.g., {@code "A5"}) already reserved
+     * for {@code movieId} by non-cancelled bookings ({@code QUEUED} or {@code PAID}).
+     */
+    public static Set<String> getTakenSeats(int movieId) {
+        Set<String> taken = new HashSet<>();
+        if (movieId <= 0) return taken;
+
+        String sql = """
+                SELECT seats
+                FROM bookings
+                WHERE movie_id = ? AND status IN (?, ?)
+                """;
+        try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, movieId);
+            ps.setString(2, BOOKING_QUEUED);
+            ps.setString(3, BOOKING_PAID);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String raw = rs.getString("seats");
+                    if (raw == null || raw.isBlank()) continue;
+                    for (String part : raw.split(",")) {
+                        String code = part.trim().toUpperCase(Locale.ROOT);
+                        if (!code.isEmpty()) taken.add(code);
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to load taken seats", e);
+        }
+        return taken;
     }
 
     public static List<Booking> getBookingsByAccount(int accountId) {

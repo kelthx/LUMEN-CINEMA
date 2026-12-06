@@ -102,9 +102,7 @@ public class HomeScreen extends JFrame {
         brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + ACCENT + "; font: bold +2");
 
         String greeting = currentUser != null ? "Hi, " + currentUser.firstName() : "Hi, Guest";
-        String sub = currentUser != null
-                ? currentUser.serialNo() + " \u00B7 What would you like to do today?"
-                : "What would you like to do today?";
+        String sub = "What would you like to do today?";
 
         var hi = new JLabel(greeting);
         hi.putClientProperty(FlatClientProperties.STYLE, "font: bold +18");

@@ -92,9 +92,16 @@ public class BuyTicketsScreen extends JFrame {
     }
 
     public BuyTicketsScreen(Account currentUser, Movie movie) {
+        this(currentUser, movie, 1, 0, 0);
+    }
+
+    public BuyTicketsScreen(Account currentUser, Movie movie, int regularQty, int studentQty, int seniorQty) {
         super("Lumen Cinema \u2014 Buy Tickets");
         this.currentUser = currentUser;
         this.movie = movie != null ? movie : defaultPreviewMovie();
+        this.regularQty = Math.max(0, regularQty);
+        this.studentQty = Math.max(0, studentQty);
+        this.seniorQty  = Math.max(0, seniorQty);
 
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setContentPane(buildRoot());
@@ -489,19 +496,9 @@ public class BuyTicketsScreen extends JFrame {
         double total = regularQty * basePrice + studentQty * studentUnit + seniorQty * seniorUnit;
         double discount = studentQty * (basePrice - studentUnit) + seniorQty * (basePrice - seniorUnit);
 
-        // TODO: new SeatSelectionScreen(currentUser, movie, regularQty, studentQty, seniorQty, discount, total).setVisible(true); dispose();
-        var summary = new StringBuilder();
-        summary.append(movie.title()).append(" (").append(movie.format()).append(")\n");
-        summary.append(movie.showDate()).append(" at ").append(movie.showTime()).append(" \u00B7 ").append(movie.hall()).append("\n\n");
-        if (regularQty > 0) summary.append(regularQty).append(" \u00D7 Regular\n");
-        if (studentQty > 0) summary.append(studentQty).append(" \u00D7 Student (10% off)\n");
-        if (seniorQty > 0)  summary.append(seniorQty).append(" \u00D7 Senior / PWD (20% off)\n");
-        if (discount > 0)   summary.append(String.format("Discount: -%s%.2f%n", PESO, discount));
-        summary.append(String.format("Total: %s%.2f (%d %s)%n%n(Seat Selection screen coming next.)",
-                PESO, total, totalTickets(), totalTickets() == 1 ? "seat" : "seats"));
-
-        JOptionPane.showMessageDialog(this, summary.toString(), "Proceed to Seat Selection",
-                JOptionPane.INFORMATION_MESSAGE);
+        new SeatSelectionScreen(currentUser, movie, regularQty, studentQty, seniorQty, discount, total)
+                .setVisible(true);
+        dispose();
     }
 
     // =========================================================================

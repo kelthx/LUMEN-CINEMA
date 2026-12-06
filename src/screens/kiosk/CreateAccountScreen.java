@@ -146,7 +146,7 @@ public class CreateAccountScreen extends JFrame {
             error.setText(" ");
             JOptionPane.showMessageDialog(
                     this,
-                    "Account created!\nYour Serial No: " + created.serialNo() + "\nYou can now log in.",
+                    "Account created!\nYou can now log in.",
                     "Account Created",
                     JOptionPane.INFORMATION_MESSAGE
             );
