@@ -1,13 +1,12 @@
 package screens.admin;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.FlatDarkLaf;
-import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
 import model.Account;
 import model.Booking;
 import model.Movie;
+import utils.Theme;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -33,7 +32,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -42,41 +40,6 @@ import java.util.Set;
  */
 public class AdminPanel extends JFrame {
 
-    // ---- Shared style: copy this block into every screen -------------------
-    static final String ACCENT = "#6366F1"; // indigo
-    static final int ARC = 12; // corner radius
-    static final int FIELD_PAD = 10; // vertical padding in inputs
-
-
-    public static void installTheme() {
-        FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
-        FlatDarkLaf.setup();
-        UIManager.put("Component.arc", ARC);
-        UIManager.put("Button.arc", ARC);
-        UIManager.put("TextComponent.arc", ARC);
-        UIManager.put("Component.focusWidth", 1);
-    }
-
-    static JLabel title(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "font: bold +10");
-        return l;
-    }
-
-    static JLabel muted(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground");
-        return l;
-    }
-
-    static <T extends JComponent> T padded(T c) {
-        c.putClientProperty(FlatClientProperties.STYLE, "margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
-        return c;
-    }
-    // ------------------------------------------------------------------------
-
-    static final String PESO = "\u20B1";
-    static final String GREEN = "#4ADE80";
     static final String[] MONTHS = { "All", "January", "February", "March", "April", "May", "June",
             "July", "August", "September", "October", "November", "December" };
 
@@ -107,18 +70,18 @@ public class AdminPanel extends JFrame {
     private JTable scheduleTable;
 
     // ---- Filters & dynamic labels -------------------------------------------
-    private final JTextField userSearch = padded(new JTextField(24));
-    private final JLabel usersFooter = muted("0 accounts \u00B7 0 admins \u00B7 0 users");
-    private final JLabel queuedFooter = muted("0 movies");
+    private final JTextField userSearch = Theme.padded(new JTextField(24));
+    private final JLabel usersFooter = Theme.muted("0 accounts \u00B7 0 admins \u00B7 0 users");
+    private final JLabel queuedFooter = Theme.muted("0 movies");
 
-    private final JTextField salesCode = padded(new JTextField(10));
+    private final JTextField salesCode = Theme.padded(new JTextField(10));
     private final JComboBox<String> dayBox = new JComboBox<>(days());
     private final JComboBox<String> monthBox = new JComboBox<>(MONTHS);
     private final JComboBox<String> yearBox = new JComboBox<>(years());
-    private final JLabel salesResultsLabel = muted("0 results");
-    private final JLabel salesRevenueLabel = new JLabel("Revenue: " + PESO + "0.00");
+    private final JLabel salesResultsLabel = Theme.muted("0 results");
+    private final JLabel salesRevenueLabel = new JLabel("Revenue: " + Theme.PESO + "0.00");
     private final JLabel salesTicketsLabel = new JLabel("Tickets: 0");
-    private final JLabel salesDiscountsLabel = new JLabel("Discounts: -" + PESO + "0.00");
+    private final JLabel salesDiscountsLabel = new JLabel("Discounts: -" + Theme.PESO + "0.00");
 
     private StatCardRefs todayStat;
     private StatCardRefs weekStat;
@@ -166,11 +129,11 @@ public class AdminPanel extends JFrame {
         side.setPreferredSize(new Dimension(230, 0));
 
         var brand = new JLabel("LUMEN");
-        brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + ACCENT + "; font: bold +8");
+        brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold +8");
         var head = new JPanel(new GridLayout(0, 1, 0, 2));
         head.setOpaque(false);
         head.add(brand);
-        head.add(muted("Admin Panel"));
+        head.add(Theme.muted("Admin Panel"));
 
         var nav = new JPanel(new GridLayout(0, 1, 0, 6));
         nav.setOpaque(false);
@@ -193,7 +156,7 @@ public class AdminPanel extends JFrame {
 
         var footer = new JPanel(new GridLayout(0, 1, 0, 4));
         footer.setOpaque(false);
-        footer.add(muted(adminLabel));
+        footer.add(Theme.muted(adminLabel));
         footer.add(logOut);
 
         side.add(top, BorderLayout.NORTH);
@@ -217,7 +180,7 @@ public class AdminPanel extends JFrame {
             boolean on = b.getActionCommand().equals(card);
             b.putClientProperty(FlatClientProperties.BUTTON_TYPE, on ? null : "borderless");
             b.putClientProperty(FlatClientProperties.STYLE, on
-                    ? "background: " + ACCENT + "; foreground: #FFFFFF; borderWidth: 0; margin: 10,16,10,16"
+                    ? "background: " + Theme.ACCENT + "; foreground: #FFFFFF; borderWidth: 0; margin: 10,16,10,16"
                     : "margin: 10,16,10,16");
         }
         switch (card) {
@@ -243,9 +206,9 @@ public class AdminPanel extends JFrame {
             }
         });
 
-        var edit = primary("Edit Movie");
+        var edit = Theme.primary("Edit Movie");
         edit.addActionListener(e -> onEditMovie());
-        var refresh = padded(new JButton("Refresh"));
+        var refresh = Theme.padded(new JButton("Refresh"));
         refresh.addActionListener(e -> refreshQueued());
 
         return page("Queued",
@@ -257,11 +220,11 @@ public class AdminPanel extends JFrame {
     private JPanel schedulePage() {
         scheduleTable = createTable(scheduleModel);
 
-        var add = primary("+ Add Movie");
+        var add = Theme.primary("+ Add Movie");
         add.addActionListener(e -> onAddShowtime());
-        var delete = padded(new JButton("Delete"));
+        var delete = Theme.padded(new JButton("Delete"));
         delete.addActionListener(e -> onDeleteMovie());
-        var refresh = padded(new JButton("Refresh"));
+        var refresh = Theme.padded(new JButton("Refresh"));
         refresh.addActionListener(e -> refreshSchedule());
 
         return page("Schedule", null, wrapTable(scheduleTable), row(10, add, delete, refresh));
@@ -285,7 +248,7 @@ public class AdminPanel extends JFrame {
         monthBox.addActionListener(e -> refreshSales());
         yearBox.addActionListener(e -> refreshSales());
 
-        var clear = padded(new JButton("Clear"));
+        var clear = Theme.padded(new JButton("Clear"));
         clear.addActionListener(e -> {
             salesCode.setText("");
             dayBox.setSelectedIndex(0);
@@ -293,22 +256,22 @@ public class AdminPanel extends JFrame {
             yearBox.setSelectedIndex(0);
             refreshSales();
         });
-        var refresh = padded(new JButton("Refresh"));
+        var refresh = Theme.padded(new JButton("Refresh"));
         refresh.addActionListener(e -> refreshSales());
 
         var filters = row(8,
-                muted("Code:"), salesCode,
-                muted("Day:"), dayBox,
-                muted("Month:"), monthBox,
-                muted("Year:"), yearBox,
+                Theme.muted("Code:"), salesCode,
+                Theme.muted("Day:"), dayBox,
+                Theme.muted("Month:"), monthBox,
+                Theme.muted("Year:"), yearBox,
                 clear, refresh);
 
         var toolbar = new JPanel(new BorderLayout(0, 16));
         toolbar.add(stats, BorderLayout.NORTH);
         toolbar.add(filters, BorderLayout.CENTER);
 
-        salesRevenueLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: " + ACCENT + "; font: bold");
-        salesDiscountsLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: " + GREEN);
+        salesRevenueLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold");
+        salesDiscountsLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS);
 
         return page("Sales History", toolbar, wrapTable(createTable(salesModel)),
                 row(20, salesResultsLabel, salesRevenueLabel, salesTicketsLabel, salesDiscountsLabel));
@@ -319,40 +282,40 @@ public class AdminPanel extends JFrame {
         onTextChange(userSearch, this::refreshUsers);
         userSearch.addActionListener(e -> refreshUsers());
 
-        var clear = padded(new JButton("Clear"));
+        var clear = Theme.padded(new JButton("Clear"));
         clear.addActionListener(e -> {
             userSearch.setText("");
             refreshUsers();
         });
-        var refresh = padded(new JButton("Refresh"));
+        var refresh = Theme.padded(new JButton("Refresh"));
         refresh.addActionListener(e -> refreshUsers());
 
         return page("User Accounts",
-                row(8, muted("Search:"), userSearch, clear, refresh),
+                row(8, Theme.muted("Search:"), userSearch, clear, refresh),
                 wrapTable(createTable(usersModel)),
                 row(0, usersFooter));
     }
 
 
     private StatCardRefs createStatCard(String period) {
-        var label = muted(period.toUpperCase());
+        var label = Theme.muted(period.toUpperCase());
         label.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground; font: bold -1");
         var tickets = new JLabel("0");
         tickets.putClientProperty(FlatClientProperties.STYLE, "font: bold +8");
-        var revenue = new JLabel(PESO + "0.00");
-        revenue.putClientProperty(FlatClientProperties.STYLE, "foreground: " + ACCENT + "; font: bold +2");
-        var discount = new JLabel("-" + PESO + "0.00");
-        discount.putClientProperty(FlatClientProperties.STYLE, "foreground: " + GREEN + "; font: bold");
+        var revenue = new JLabel(Theme.PESO + "0.00");
+        revenue.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold +2");
+        var discount = new JLabel("-" + Theme.PESO + "0.00");
+        discount.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS + "; font: bold");
 
         var card = new JPanel(new GridLayout(0, 1, 0, 2));
         card.setBorder(new FlatLineBorder(new Insets(14, 16, 14, 16),
-                UIManager.getColor("Component.borderColor"), 1, ARC));
+                UIManager.getColor("Component.borderColor"), 1, Theme.ARC));
         card.add(label);
         card.add(tickets);
-        card.add(muted("tickets sold"));
+        card.add(Theme.muted("tickets sold"));
         card.add(revenue);
         card.add(discount);
-        card.add(muted("discounts given"));
+        card.add(Theme.muted("discounts given"));
         return new StatCardRefs(card, tickets, revenue, discount);
     }
 
@@ -390,7 +353,7 @@ public class AdminPanel extends JFrame {
                     : (m.comingSoon() ? "\u2014" : "Immediate");
             String priceText = m.price() <= 0
                     ? "TBA"
-                    : String.format("%s%.2f", PESO, m.price());
+                    : String.format("%s%.2f", Theme.PESO, m.price());
             Set<String> blocked = Database.parseSeatCodes(m.blockedSeats());
             String blockedText = blocked.isEmpty()
                     ? "None"
@@ -424,7 +387,7 @@ public class AdminPanel extends JFrame {
             String timeText = noShowtime ? "\u2014" : m.showTime();
             String priceText = (noShowtime && m.price() <= 0)
                     ? "TBA"
-                    : String.format("%s%.2f", PESO, m.price());
+                    : String.format("%s%.2f", Theme.PESO, m.price());
             scheduleModel.addRow(new Object[] {
                     m.title(),
                     statusText,
@@ -466,10 +429,10 @@ public class AdminPanel extends JFrame {
                     b.seats(),
                     b.ticketTypes(),
                     b.snacks(),
-                    String.format("-%s%.2f", PESO, b.discount()),
-                    String.format("%s%.2f", PESO, b.total()),
+                    String.format("-%s%.2f", Theme.PESO, b.discount()),
+                    String.format("%s%.2f", Theme.PESO, b.total()),
                     b.paymentMethod(),
-                    String.format("%s%.2f", PESO, b.paymentFee()),
+                    String.format("%s%.2f", Theme.PESO, b.paymentFee()),
                     b.soldAt()
             });
             totalRevenue += b.total();
@@ -479,15 +442,15 @@ public class AdminPanel extends JFrame {
 
         int n = sales.size();
         salesResultsLabel.setText(n + (n == 1 ? " result" : " results"));
-        salesRevenueLabel.setText(String.format("Revenue: %s%.2f", PESO, totalRevenue));
+        salesRevenueLabel.setText(String.format("Revenue: %s%.2f", Theme.PESO, totalRevenue));
         salesTicketsLabel.setText("Tickets: " + totalTickets);
-        salesDiscountsLabel.setText(String.format("Discounts: -%s%.2f", PESO, totalDiscounts));
+        salesDiscountsLabel.setText(String.format("Discounts: -%s%.2f", Theme.PESO, totalDiscounts));
     }
 
     private void applyPeriodStats(StatCardRefs refs, Database.PeriodStats stats) {
         refs.tickets().setText(String.valueOf(stats.tickets()));
-        refs.revenue().setText(String.format("%s%.2f", PESO, stats.revenue()));
-        refs.discount().setText(String.format("-%s%.2f", PESO, stats.discounts()));
+        refs.revenue().setText(String.format("%s%.2f", Theme.PESO, stats.revenue()));
+        refs.discount().setText(String.format("-%s%.2f", Theme.PESO, stats.discounts()));
     }
 
     private void refreshUsers() {
@@ -578,7 +541,7 @@ public class AdminPanel extends JFrame {
 
         var posterBtn = new JButton("Choose Poster\u2026");
         posterBtn.putClientProperty(FlatClientProperties.STYLE,
-                "margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
+                "margin: " + Theme.FIELD_PAD + ",12," + Theme.FIELD_PAD + ",12");
         posterBtn.addActionListener(e -> {
             File initialDir = new File("src" + File.separator + "assets" + File.separator + "posters");
             if (!initialDir.exists()) initialDir.mkdirs();
@@ -597,18 +560,18 @@ public class AdminPanel extends JFrame {
         });
 
         // ---- Fields ---
-        var movieTitle = padded(new JTextField());
+        var movieTitle = Theme.padded(new JTextField());
         movieTitle.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Movie title");
 
         var description = new JTextArea(3, 20);
         description.setLineWrap(true);
         description.setWrapStyleWord(true);
         description.putClientProperty(FlatClientProperties.STYLE,
-                "arc: " + ARC + "; margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
+                "arc: " + Theme.ARC + "; margin: " + Theme.FIELD_PAD + ",12," + Theme.FIELD_PAD + ",12");
         var descScroll = new JScrollPane(description);
         descScroll.setBorder(BorderFactory.createLineBorder(
                 UIManager.getColor("Component.borderColor")));
-        descScroll.putClientProperty(FlatClientProperties.STYLE, "arc: " + ARC);
+        descScroll.putClientProperty(FlatClientProperties.STYLE, "arc: " + Theme.ARC);
 
         var format = new JComboBox<>(FORMATS);
         var hall = new JComboBox<>(HALLS_REGULAR);
@@ -623,27 +586,27 @@ public class AdminPanel extends JFrame {
             for (var h : options) hall.addItem(h);
         });
 
-        var date = padded(new JTextField());
+        var date = Theme.padded(new JTextField());
         date.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT,
                 "YYYY-MM-DD  (optional \u2014 leave blank for Coming Soon)");
 
-        var time = padded(new JTextField());
+        var time = Theme.padded(new JTextField());
         time.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "HH:mm  (optional)");
 
-        var openDate = padded(new JTextField());
+        var openDate = Theme.padded(new JTextField());
         openDate.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "YYYY-MM-DD (default today)");
 
-        var openTime = padded(new JTextField());
+        var openTime = Theme.padded(new JTextField());
         openTime.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "HH:mm  (e.g. 12:00)");
 
-        var price = padded(new JTextField());
+        var price = Theme.padded(new JTextField());
         price.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "0.00");
 
         Set<String> takenSeats = editing ? Database.getTakenSeats(existing.id()) : Set.of();
         Set<String> stagedBlockedSeats = editing
                 ? new HashSet<>(Database.getBlockedSeats(existing.id()))
                 : new HashSet<>();
-        var seatsSummaryLabel = muted("");
+        var seatsSummaryLabel = Theme.muted("");
         Runnable syncSeatsSummary = () -> {
             if (stagedBlockedSeats.isEmpty()) {
                 seatsSummaryLabel.setText("Blocked seats: None");
@@ -677,33 +640,33 @@ public class AdminPanel extends JFrame {
         g.fill = GridBagConstraints.HORIZONTAL;
         g.anchor = GridBagConstraints.WEST;
 
-        addRow(form, g, muted("Poster"), 0);
+        addRow(form, g, Theme.muted("Poster"), 0);
         addRow(form, g, posterBtn, 6);
         addRow(form, g, posterThumb, 4);
 
-        addRow(form, g, muted("Movie Title"), 12);
+        addRow(form, g, Theme.muted("Movie Title"), 12);
         addRow(form, g, movieTitle, 6);
 
-        addRow(form, g, muted("Description"), 12);
+        addRow(form, g, Theme.muted("Description"), 12);
         addRow(form, g, descScroll, 6);
 
-        addRow(form, g, pair(muted("Format"), muted("Hall")), 12);
+        addRow(form, g, pair(Theme.muted("Format"), Theme.muted("Hall")), 12);
         addRow(form, g, pair(format, hall), 6);
 
-        addRow(form, g, muted("Show Date"), 12);
+        addRow(form, g, Theme.muted("Show Date"), 12);
         addRow(form, g, date, 6);
 
-        addRow(form, g, muted("Show Time"), 10);
+        addRow(form, g, Theme.muted("Show Time"), 10);
         addRow(form, g, time, 6);
 
-        addRow(form, g, pair(muted("Open Date (optional)"), muted("Open Time (optional)")), 12);
+        addRow(form, g, pair(Theme.muted("Open Date (optional)"), Theme.muted("Open Time (optional)")), 12);
         addRow(form, g, pair(openDate, openTime), 6);
 
-        addRow(form, g, muted("Price (" + PESO + ")"), 12);
+        addRow(form, g, Theme.muted("Price (" + Theme.PESO + ")"), 12);
         addRow(form, g, price, 6);
 
         if (editing) {
-            var manageSeatsBtn = padded(new JButton("Manage Seats\u2026"));
+            var manageSeatsBtn = Theme.padded(new JButton("Manage Seats\u2026"));
             manageSeatsBtn.addActionListener(e -> {
                 String currentTitle = movieTitle.getText().trim().isEmpty()
                         ? existing.title() : movieTitle.getText().trim();
@@ -717,7 +680,7 @@ public class AdminPanel extends JFrame {
                 );
                 syncSeatsSummary.run();
             });
-            addRow(form, g, muted("Seat Management"), 12);
+            addRow(form, g, Theme.muted("Seat Management"), 12);
             addRow(form, g, manageSeatsBtn, 6);
             addRow(form, g, seatsSummaryLabel, 4);
         }
@@ -867,11 +830,11 @@ public class AdminPanel extends JFrame {
         var headerLeft = new JPanel();
         headerLeft.setLayout(new BoxLayout(headerLeft, BoxLayout.Y_AXIS));
         headerLeft.setOpaque(false);
-        var heading = title(movieTitle);
-        var info = muted(movieFormat + " \u00B7 " + movieHall
+        var heading = Theme.title(movieTitle);
+        var info = Theme.muted(movieFormat + " \u00B7 " + movieHall
                 + " \u2014 Click seats to block or unblock (damaged / maintenance)");
         var countLabel = new JLabel();
-        countLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: #F87171; font: bold");
+        countLabel.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ERROR + "; font: bold");
         for (var c : new JComponent[] { heading, info, countLabel }) {
             c.setAlignmentX(Component.LEFT_ALIGNMENT);
             headerLeft.add(c);
@@ -962,17 +925,17 @@ public class AdminPanel extends JFrame {
         stage.add(Box.createVerticalStrut(18));
         stage.add(legend);
 
-        var clearAll = padded(new JButton("Unblock All"));
+        var clearAll = Theme.padded(new JButton("Unblock All"));
         clearAll.addActionListener(e -> {
             blockedSeats.clear();
             for (AdminSeatButton tile : allTiles) tile.setBlockedSeat(false);
             syncCount.run();
         });
 
-        var cancel = padded(new JButton("Cancel"));
+        var cancel = Theme.padded(new JButton("Cancel"));
         cancel.addActionListener(e -> dialog.dispose());
 
-        var save = primary("Save Seats");
+        var save = Theme.primary("Save Seats");
         save.addActionListener(e -> {
             targetBlockedSeats.clear();
             targetBlockedSeats.addAll(blockedSeats);
@@ -1001,7 +964,7 @@ public class AdminPanel extends JFrame {
     }
 
     private static JLabel seatRowLabel(char letter) {
-        var l = muted(String.valueOf(letter));
+        var l = Theme.muted(String.valueOf(letter));
         l.setHorizontalAlignment(SwingConstants.CENTER);
         var dim = new Dimension(18, 22);
         l.setPreferredSize(dim);
@@ -1044,7 +1007,7 @@ public class AdminPanel extends JFrame {
                 g2.dispose();
             }
         };
-        var label = muted(text);
+        var label = Theme.muted(text);
         label.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground; font: -1");
         var p = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
         p.setOpaque(false);
@@ -1150,7 +1113,7 @@ public class AdminPanel extends JFrame {
                 boolean hover = getModel().isRollover();
                 g2.setColor(hover ? new Color(0x34, 0x34, 0x4A) : new Color(0x28, 0x28, 0x38));
                 g2.fillRoundRect(0, 0, w, h, arc, arc);
-                g2.setColor(hover ? Color.decode(ACCENT) : new Color(0x3D, 0x3D, 0x52));
+                g2.setColor(hover ? Color.decode(Theme.ACCENT) : new Color(0x3D, 0x3D, 0x52));
                 g2.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
                 g2.setColor(new Color(0xDC, 0xDC, 0xE8));
                 drawCenteredText(g2, w, h);
@@ -1209,7 +1172,7 @@ public class AdminPanel extends JFrame {
     private static JPanel page(String heading, JComponent toolbar, JComponent body, JComponent footer) {
         var top = new JPanel(new BorderLayout(0, 16));
         top.setBorder(new EmptyBorder(24, 24, 0, 24));
-        top.add(title(heading), BorderLayout.NORTH);
+        top.add(Theme.title(heading), BorderLayout.NORTH);
         if (toolbar != null)
             top.add(toolbar, BorderLayout.CENTER);
 
@@ -1273,13 +1236,6 @@ public class AdminPanel extends JFrame {
         });
     }
 
-    private static JButton primary(String text) {
-        var b = new JButton(text);
-        b.putClientProperty(FlatClientProperties.STYLE,
-                "background: " + ACCENT + "; foreground: #FFFFFF; margin: " + FIELD_PAD + ",16," + FIELD_PAD + ",16");
-        return b;
-    }
-
     private static DefaultTableModel model(String... columns) {
         return new DefaultTableModel(columns, 0) {
             @Override
@@ -1328,7 +1284,7 @@ public class AdminPanel extends JFrame {
 
     public static void main(String[] args) {
         Database.init();
-        installTheme();
+        Theme.install();
         SwingUtilities.invokeLater(() -> new AdminPanel().setVisible(true));
     }
 }

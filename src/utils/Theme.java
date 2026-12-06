@@ -1,0 +1,55 @@
+package utils;
+
+import com.formdev.flatlaf.FlatClientProperties;
+import com.formdev.flatlaf.FlatDarkLaf;
+import com.formdev.flatlaf.FlatLaf;
+
+import javax.swing.*;
+import java.util.Map;
+
+/** Shared look for every screen. Change a value here and the whole app follows. */
+public final class Theme {
+
+    public static final String ACCENT = "#6366F1";   // indigo
+    public static final int ARC = 12;                // corner radius
+    public static final int FIELD_PAD = 10;          // vertical padding in inputs/buttons
+
+    public static final String ERROR = "#F87171";    // red
+    public static final String SUCCESS = "#4ADE80";  // green
+    public static final String PESO = "\u20B1";
+
+    private Theme() {}
+
+    public static void install() {
+        FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
+        FlatDarkLaf.setup();
+        UIManager.put("Component.arc", ARC);
+        UIManager.put("Button.arc", ARC);
+        UIManager.put("TextComponent.arc", ARC);
+        UIManager.put("Component.focusWidth", 1);
+    }
+
+    public static JLabel title(String text) {
+        var l = new JLabel(text);
+        l.putClientProperty(FlatClientProperties.STYLE, "font: bold +10");
+        return l;
+    }
+
+    public static JLabel muted(String text) {
+        var l = new JLabel(text);
+        l.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground");
+        return l;
+    }
+
+    public static <T extends JComponent> T padded(T c) {
+        c.putClientProperty(FlatClientProperties.STYLE, "margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
+        return c;
+    }
+
+    public static JButton primary(String text) {
+        var b = new JButton(text);
+        b.putClientProperty(FlatClientProperties.STYLE,
+                "background: " + ACCENT + "; foreground: #FFFFFF; margin: " + FIELD_PAD + ",16," + FIELD_PAD + ",16");
+        return b;
+    }
+}

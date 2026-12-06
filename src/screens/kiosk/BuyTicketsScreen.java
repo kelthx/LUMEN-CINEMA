@@ -1,12 +1,11 @@
 package screens.kiosk;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.FlatDarkLaf;
-import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
 import model.Account;
 import model.Movie;
+import utils.Theme;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
@@ -17,7 +16,6 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Buy Tickets screen — shown after selecting a movie on
@@ -30,41 +28,6 @@ import java.util.Map;
  */
 public class BuyTicketsScreen extends JFrame {
 
-    // ---- Shared style: copy this block into every screen -------------------
-    static final String ACCENT = "#6366F1"; // indigo
-    static final int ARC = 12; // corner radius
-    static final int FIELD_PAD = 10; // vertical padding in inputs
-
-    public static void installTheme() {
-        FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
-        FlatDarkLaf.setup();
-        UIManager.put("Component.arc", ARC);
-        UIManager.put("Button.arc", ARC);
-        UIManager.put("TextComponent.arc", ARC);
-        UIManager.put("Component.focusWidth", 1);
-    }
-
-    static JLabel title(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "font: bold +10");
-        return l;
-    }
-
-    static JLabel muted(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground");
-        return l;
-    }
-
-    static <T extends JComponent> T padded(T c) {
-        c.putClientProperty(FlatClientProperties.STYLE,
-                "margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
-        return c;
-    }
-    // ------------------------------------------------------------------------
-
-    private static final String PESO = "\u20B1";
-    private static final String GREEN = "#4ADE80";
     private static final int MAX_TICKETS = 8;
 
     private static final double STUDENT_DISCOUNT = 0.10;
@@ -131,10 +94,10 @@ public class BuyTicketsScreen extends JFrame {
         bar.setBorder(new EmptyBorder(16, 24, 16, 24));
 
         var brand = new JLabel("LUMEN CINEMA");
-        brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + ACCENT + "; font: bold");
+        brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold");
 
-        var heading = title("How many tickets?");
-        var sub = muted("Up to " + MAX_TICKETS + " tickets per order");
+        var heading = Theme.title("How many tickets?");
+        var sub = Theme.muted("Up to " + MAX_TICKETS + " tickets per order");
 
         var left = new JPanel();
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
@@ -211,7 +174,7 @@ public class BuyTicketsScreen extends JFrame {
             java.util.function.IntConsumer setter) {
         var nameLabel = new JLabel(name);
         nameLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold +2");
-        var subLabel = muted(subtitle);
+        var subLabel = Theme.muted(subtitle);
 
         var info = new JPanel();
         info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
@@ -222,7 +185,7 @@ public class BuyTicketsScreen extends JFrame {
         info.add(Box.createVerticalStrut(4));
         info.add(subLabel);
 
-        var priceLabel = new JLabel(String.format("%s%.2f", PESO, unitPrice));
+        var priceLabel = new JLabel(String.format("%s%.2f", Theme.PESO, unitPrice));
         priceLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold +1");
         priceLabel.setHorizontalAlignment(SwingConstants.RIGHT);
 
@@ -278,7 +241,7 @@ public class BuyTicketsScreen extends JFrame {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setColor(new Color(0x2D, 0x2F, 0x34));
-                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), ARC, ARC));
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), Theme.ARC, Theme.ARC));
                 g2.dispose();
                 super.paintComponent(g);
             }
@@ -293,7 +256,7 @@ public class BuyTicketsScreen extends JFrame {
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
         card.setBorder(new FlatLineBorder(
                 new Insets(18, 18, 18, 18),
-                UIManager.getColor("Component.borderColor"), 1, ARC));
+                UIManager.getColor("Component.borderColor"), 1, Theme.ARC));
         this.summaryCard = card;
 
         // ---- Movie header with 2:3 poster thumbnail ------------------------
@@ -309,7 +272,7 @@ public class BuyTicketsScreen extends JFrame {
             poster.setOpaque(true);
             poster.setText("2:3");
             poster.putClientProperty(FlatClientProperties.STYLE,
-                    "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + ARC);
+                    "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + Theme.ARC);
         }
 
         var movieTitle = new JLabel("<html><body style='width: 170px'>" + escapeHtml(movie.title()) + "</body></html>");
@@ -318,7 +281,7 @@ public class BuyTicketsScreen extends JFrame {
 
         var formatBadge = new JLabel(movie.format());
         formatBadge.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: " + ACCENT + "; font: bold -1");
+                "foreground: " + Theme.ACCENT + "; font: bold -1");
 
         var movieMeta = new JPanel();
         movieMeta.setLayout(new BoxLayout(movieMeta, BoxLayout.Y_AXIS));
@@ -361,11 +324,11 @@ public class BuyTicketsScreen extends JFrame {
         card.add(Box.createVerticalStrut(12));
 
         // ---- Card Total ----------------------------------------------------
-        var totalLbl = muted("TOTAL");
+        var totalLbl = Theme.muted("TOTAL");
         totalLbl.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold -1");
         cardTotalValue.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: " + ACCENT + "; font: bold +8");
+                "foreground: " + Theme.ACCENT + "; font: bold +8");
 
         var totalRow = new JPanel(new BorderLayout());
         totalRow.setOpaque(false);
@@ -383,21 +346,21 @@ public class BuyTicketsScreen extends JFrame {
     }
 
     private JPanel buildFooter() {
-        var back = padded(new JButton("\u2190 Back"));
+        var back = Theme.padded(new JButton("\u2190 Back"));
         back.addActionListener(e -> onBack());
 
         var left = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         left.setOpaque(false);
         left.add(back);
 
-        var totalCap = muted("TOTAL");
+        var totalCap = Theme.muted("TOTAL");
         totalCap.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold -1");
         barTotalValue.putClientProperty(FlatClientProperties.STYLE, "font: bold +8");
 
         chooseSeats.putClientProperty(FlatClientProperties.STYLE,
-                "background: " + ACCENT + "; foreground: #FFFFFF; font: bold; margin: "
-                        + FIELD_PAD + ",20," + FIELD_PAD + ",20");
+                "background: " + Theme.ACCENT + "; foreground: #FFFFFF; font: bold; margin: "
+                        + Theme.FIELD_PAD + ",20," + Theme.FIELD_PAD + ",20");
         chooseSeats.addActionListener(e -> onChooseSeats());
         getRootPane().setDefaultButton(chooseSeats);
 
@@ -443,7 +406,7 @@ public class BuyTicketsScreen extends JFrame {
 
         breakdownPanel.removeAll();
         if (totalQty == 0) {
-            var empty = muted("No tickets selected");
+            var empty = Theme.muted("No tickets selected");
             empty.setAlignmentX(Component.LEFT_ALIGNMENT);
             breakdownPanel.add(empty);
         } else {
@@ -465,7 +428,7 @@ public class BuyTicketsScreen extends JFrame {
             summaryCard.repaint();
         }
 
-        String formattedTotal = String.format("%s%.2f", PESO, grandTotal);
+        String formattedTotal = String.format("%s%.2f", Theme.PESO, grandTotal);
         cardTotalValue.setText(formattedTotal);
         barTotalValue.setText(formattedTotal);
         chooseSeats.setEnabled(totalQty > 0);
@@ -478,14 +441,14 @@ public class BuyTicketsScreen extends JFrame {
     }
 
     private void addBreakdownRow(String label, double amount, boolean isDiscount) {
-        var left = isDiscount ? new JLabel(label) : muted(label);
+        var left = isDiscount ? new JLabel(label) : Theme.muted(label);
         String amountText = isDiscount
-                ? String.format("-%s%.2f", PESO, Math.abs(amount))
-                : String.format("%s%.2f", PESO, amount);
+                ? String.format("-%s%.2f", Theme.PESO, Math.abs(amount))
+                : String.format("%s%.2f", Theme.PESO, amount);
         var right = new JLabel(amountText);
         if (isDiscount) {
-            left.putClientProperty(FlatClientProperties.STYLE, "foreground: " + GREEN);
-            right.putClientProperty(FlatClientProperties.STYLE, "foreground: " + GREEN + "; font: bold");
+            left.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS);
+            right.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS + "; font: bold");
         }
 
         var row = new JPanel(new BorderLayout());
@@ -537,7 +500,7 @@ public class BuyTicketsScreen extends JFrame {
     }
 
     private static JPanel metaRow(String key, String value) {
-        var k = muted(key);
+        var k = Theme.muted(key);
         k.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold -1");
         var v = new JLabel(value == null || value.isBlank() ? "\u2014" : value);
@@ -589,7 +552,7 @@ public class BuyTicketsScreen extends JFrame {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g2.setClip(new RoundRectangle2D.Float(0, 0, targetW, targetH, ARC, ARC));
+            g2.setClip(new RoundRectangle2D.Float(0, 0, targetW, targetH, Theme.ARC, Theme.ARC));
             g2.drawImage(src, 0, 0, targetW, targetH, sx, sy, sx + sw, sy + sh, null);
             g2.dispose();
             return new ImageIcon(scaled);
@@ -613,7 +576,7 @@ public class BuyTicketsScreen extends JFrame {
 
     public static void main(String[] args) {
         Database.init();
-        installTheme();
+        Theme.install();
         SwingUtilities.invokeLater(() -> new BuyTicketsScreen().setVisible(true));
     }
 }

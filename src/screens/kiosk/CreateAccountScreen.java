@@ -1,56 +1,22 @@
 package screens.kiosk;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.FlatDarkLaf;
-import com.formdev.flatlaf.FlatLaf;
 import db.Database;
 import model.Account;
+import utils.Theme;
 
 import javax.swing.*;
 import java.awt.*;
 import java.util.Arrays;
-import java.util.Map;
 
 /** Create Account screen. Requires FlatLaf (com.formdev:flatlaf) and Java 17+. */
 public class CreateAccountScreen extends JFrame {
 
-    // ---- Shared style: copy this block into every screen -------------------
-    static final String ACCENT = "#6366F1";   // indigo
-    static final int ARC = 12;                // corner radius
-    static final int FIELD_PAD = 10;          // vertical padding in inputs
-
-    public static void installTheme() {
-        FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
-        FlatDarkLaf.setup();
-        UIManager.put("Component.arc", ARC);
-        UIManager.put("Button.arc", ARC);
-        UIManager.put("TextComponent.arc", ARC);
-        UIManager.put("Component.focusWidth", 1);
-    }
-
-    static JLabel title(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "font: bold +10");
-        return l;
-    }
-
-    static JLabel muted(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground");
-        return l;
-    }
-
-    static <T extends JComponent> T padded(T c) {
-        c.putClientProperty(FlatClientProperties.STYLE, "margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
-        return c;
-    }
-    // ------------------------------------------------------------------------
-
-    private final JTextField lastName = padded(new JTextField());
-    private final JTextField firstName = padded(new JTextField());
-    private final JTextField email = padded(new JTextField());
-    private final JPasswordField password = padded(new JPasswordField());
-    private final JPasswordField confirm = padded(new JPasswordField());
+    private final JTextField lastName = Theme.padded(new JTextField());
+    private final JTextField firstName = Theme.padded(new JTextField());
+    private final JTextField email = Theme.padded(new JTextField());
+    private final JPasswordField password = Theme.padded(new JPasswordField());
+    private final JPasswordField confirm = Theme.padded(new JPasswordField());
     private final JLabel error = new JLabel(" ");
     private final JButton create = new JButton("Create Account");
     private final JButton back = new JButton("Back to Log In");
@@ -66,10 +32,10 @@ public class CreateAccountScreen extends JFrame {
         confirm.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Re-enter your password");
         password.putClientProperty("JPasswordField.showRevealButton", true);
         confirm.putClientProperty("JPasswordField.showRevealButton", true);
-        error.putClientProperty(FlatClientProperties.STYLE, "foreground: #F87171");
+        error.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ERROR);
 
-        padded(create);
-        padded(back);
+        Theme.padded(create);
+        Theme.padded(back);
         create.addActionListener(e -> onCreateAccount());
         back.addActionListener(e -> onBack());
         getRootPane().setDefaultButton(create);
@@ -87,15 +53,15 @@ public class CreateAccountScreen extends JFrame {
         g.fill = GridBagConstraints.HORIZONTAL;
         g.anchor = GridBagConstraints.WEST;
 
-        addRow(card, g, title("Create account"), 0);
-        addRow(card, g, muted("It only takes a minute"), 4);
-        addRow(card, g, pair(muted("Last name"), muted("First name")), 24);
+        addRow(card, g, Theme.title("Create account"), 0);
+        addRow(card, g, Theme.muted("It only takes a minute"), 4);
+        addRow(card, g, pair(Theme.muted("Last name"), Theme.muted("First name")), 24);
         addRow(card, g, pair(lastName, firstName), 6);
-        addRow(card, g, muted("Email"), 14);
+        addRow(card, g, Theme.muted("Email"), 14);
         addRow(card, g, email, 6);
-        addRow(card, g, muted("Password"), 14);
+        addRow(card, g, Theme.muted("Password"), 14);
         addRow(card, g, password, 6);
-        addRow(card, g, muted("Confirm password"), 14);
+        addRow(card, g, Theme.muted("Confirm password"), 14);
         addRow(card, g, confirm, 6);
         addRow(card, g, error, 12);
         addRow(card, g, create, 8);
@@ -166,7 +132,7 @@ public class CreateAccountScreen extends JFrame {
 
     public static void main(String[] args) {
         Database.init();
-        installTheme();
+        Theme.install();
         SwingUtilities.invokeLater(() -> new CreateAccountScreen().setVisible(true));
     }
 }

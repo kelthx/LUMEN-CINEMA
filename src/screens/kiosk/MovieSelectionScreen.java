@@ -1,12 +1,11 @@
 package screens.kiosk;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.FlatDarkLaf;
-import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
 import model.Account;
 import model.Movie;
+import utils.Theme;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
@@ -17,7 +16,6 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -30,40 +28,6 @@ import java.util.Objects;
  */
 public class MovieSelectionScreen extends JFrame {
 
-    // ---- Shared style: copy this block into every screen -------------------
-    static final String ACCENT = "#6366F1"; // indigo
-    static final int ARC = 12; // corner radius
-    static final int FIELD_PAD = 10; // vertical padding in inputs
-
-    public static void installTheme() {
-        FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
-        FlatDarkLaf.setup();
-        UIManager.put("Component.arc", ARC);
-        UIManager.put("Button.arc", ARC);
-        UIManager.put("TextComponent.arc", ARC);
-        UIManager.put("Component.focusWidth", 1);
-    }
-
-    static JLabel title(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "font: bold +10");
-        return l;
-    }
-
-    static JLabel muted(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground");
-        return l;
-    }
-
-    static <T extends JComponent> T padded(T c) {
-        c.putClientProperty(FlatClientProperties.STYLE,
-                "margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
-        return c;
-    }
-    // ------------------------------------------------------------------------
-
-    private static final String PESO = "\u20B1";
     private static final int POSTER_W = 160; // exact 2:3 aspect ratio (160 x 240)
     private static final int POSTER_H = 240;
     private static final int CARD_W = POSTER_W + 32; // 16px horizontal padding each side
@@ -75,7 +39,7 @@ public class MovieSelectionScreen extends JFrame {
     private final CardLayout viewLayout = new CardLayout();
     private final JPanel viewPanel = new JPanel(viewLayout);
     private final JPanel movieGrid = new ScrollableWrapPanel(FlowLayout.LEFT, 16, 16);
-    private final JLabel subtitleLabel = muted("Select a movie to book tickets");
+    private final JLabel subtitleLabel = Theme.muted("Select a movie to book tickets");
     private final javax.swing.Timer releasePollTimer;
     private String lastRenderedKey = "";
 
@@ -117,12 +81,12 @@ public class MovieSelectionScreen extends JFrame {
         emptyIcon.putClientProperty(FlatClientProperties.STYLE, "font: bold +24");
         emptyIcon.setHorizontalAlignment(SwingConstants.CENTER);
 
-        var emptyHeading = muted("No Movies Screening");
+        var emptyHeading = Theme.muted("No Movies Screening");
         emptyHeading.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold +4");
         emptyHeading.setHorizontalAlignment(SwingConstants.CENTER);
 
-        var emptyHint = muted("Check back later or ask the staff.");
+        var emptyHint = Theme.muted("Check back later or ask the staff.");
         emptyHint.setHorizontalAlignment(SwingConstants.CENTER);
 
         var emptyPanel = new JPanel(new GridBagLayout());
@@ -155,13 +119,13 @@ public class MovieSelectionScreen extends JFrame {
 
         var brand = new JLabel("LUMEN CINEMA");
         brand.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: " + ACCENT + "; font: bold");
+                "foreground: " + Theme.ACCENT + "; font: bold");
 
         var left = new JPanel();
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
         left.setOpaque(false);
         brand.setAlignmentX(Component.LEFT_ALIGNMENT);
-        var heading = title("Now Showing");
+        var heading = Theme.title("Now Showing");
         heading.setAlignmentX(Component.LEFT_ALIGNMENT);
         subtitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         left.add(brand);
@@ -170,7 +134,7 @@ public class MovieSelectionScreen extends JFrame {
         left.add(Box.createVerticalStrut(2));
         left.add(subtitleLabel);
 
-        var refresh = padded(new JButton("Refresh"));
+        var refresh = Theme.padded(new JButton("Refresh"));
         refresh.addActionListener(e -> refreshFromDb());
 
         var back = new JButton("\u2190 Back");
@@ -256,7 +220,7 @@ public class MovieSelectionScreen extends JFrame {
             poster.setOpaque(true);
             poster.setText("No Poster");
             poster.putClientProperty(FlatClientProperties.STYLE,
-                    "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + ARC);
+                    "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + Theme.ARC);
         }
 
         // ---- Metadata block -------------------------------------------------
@@ -266,16 +230,16 @@ public class MovieSelectionScreen extends JFrame {
 
         var formatBadge = new JLabel(m.format());
         formatBadge.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: " + ACCENT + "; font: bold -1");
+                "foreground: " + Theme.ACCENT + "; font: bold -1");
 
-        var hallLabel = muted(m.hall());
+        var hallLabel = Theme.muted(m.hall());
         hallLabel.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: -1");
 
         boolean comingSoon = Database.isMovieComingSoon(m);
         var showtime = comingSoon
-                ? muted("Coming Soon")
-                : muted(m.showDate() + "  \u00B7  " + m.showTime());
+                ? Theme.muted("Coming Soon")
+                : Theme.muted(m.showDate() + "  \u00B7  " + m.showTime());
         showtime.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: -1");
 
@@ -291,7 +255,7 @@ public class MovieSelectionScreen extends JFrame {
         }
 
         if (m.description() != null && !m.description().isBlank()) {
-            var descLabel = muted(truncate(m.description(), 46));
+            var descLabel = Theme.muted(truncate(m.description(), 46));
             descLabel.putClientProperty(FlatClientProperties.STYLE,
                     "foreground: $Label.disabledForeground; font: -1");
             descLabel.setToolTipText(m.description());
@@ -303,8 +267,8 @@ public class MovieSelectionScreen extends JFrame {
 
         // ---- Bottom price + action button ----------------------------------
         var priceLabel = (comingSoon && m.price() <= 0)
-                ? muted(PESO + " TBA")
-                : new JLabel(String.format("%s%.2f", PESO, m.price()));
+                ? Theme.muted(Theme.PESO + " TBA")
+                : new JLabel(String.format("%s%.2f", Theme.PESO, m.price()));
         if (!(comingSoon && m.price() <= 0)) {
             priceLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold");
         }
@@ -312,7 +276,7 @@ public class MovieSelectionScreen extends JFrame {
 
         var select = new JButton(comingSoon ? "Coming Soon" : "Select");
         select.putClientProperty(FlatClientProperties.STYLE,
-                "background: " + ACCENT + "; foreground: #FFFFFF; margin: 8,0,8,0");
+                "background: " + Theme.ACCENT + "; foreground: #FFFFFF; margin: 8,0,8,0");
         select.setEnabled(!comingSoon);
         select.addActionListener(e -> onSelectMovie(m));
         select.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -329,7 +293,7 @@ public class MovieSelectionScreen extends JFrame {
         var card = new JPanel(new BorderLayout());
         card.setBorder(new FlatLineBorder(
                 new Insets(16, 16, 16, 16),
-                UIManager.getColor("Component.borderColor"), 1, ARC));
+                UIManager.getColor("Component.borderColor"), 1, Theme.ARC));
         card.add(poster, BorderLayout.NORTH);
         card.add(info, BorderLayout.CENTER);
         card.add(bottom, BorderLayout.SOUTH);
@@ -371,7 +335,7 @@ public class MovieSelectionScreen extends JFrame {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g2.setClip(new RoundRectangle2D.Float(0, 0, targetW, targetH, ARC, ARC));
+            g2.setClip(new RoundRectangle2D.Float(0, 0, targetW, targetH, Theme.ARC, Theme.ARC));
             g2.drawImage(src, 0, 0, targetW, targetH, sx, sy, sx + sw, sy + sh, null);
             g2.dispose();
 
@@ -420,7 +384,7 @@ public class MovieSelectionScreen extends JFrame {
 
     public static void main(String[] args) {
         Database.init();
-        installTheme();
+        Theme.install();
         SwingUtilities.invokeLater(() -> new MovieSelectionScreen().setVisible(true));
     }
 

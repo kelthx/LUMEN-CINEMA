@@ -1,11 +1,10 @@
 package screens.kiosk;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.FlatDarkLaf;
-import com.formdev.flatlaf.FlatLaf;
 import db.Database;
 import model.Account;
 import model.Booking;
+import utils.Theme;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
@@ -20,45 +19,12 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Home / Dashboard screen with a fanned 3-poster showcase from assets/posters.
  * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
  */
 public class HomeScreen extends JFrame {
-
-    // ---- Shared style: copy this block into every screen -------------------
-    static final String ACCENT = "#6366F1"; // indigo
-    static final int ARC = 12; // corner radius
-    static final int FIELD_PAD = 10; // vertical padding in inputs
-
-    public static void installTheme() {
-        FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
-        FlatDarkLaf.setup();
-        UIManager.put("Component.arc", ARC);
-        UIManager.put("Button.arc", ARC);
-        UIManager.put("TextComponent.arc", ARC);
-        UIManager.put("Component.focusWidth", 1);
-    }
-
-    static JLabel title(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "font: bold +10");
-        return l;
-    }
-
-    static JLabel muted(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground");
-        return l;
-    }
-
-    static <T extends JComponent> T padded(T c) {
-        c.putClientProperty(FlatClientProperties.STYLE, "margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
-        return c;
-    }
-    // ------------------------------------------------------------------------
 
     private final Account currentUser;
     private final JButton buyTickets = new JButton("Buy Tickets");
@@ -75,7 +41,7 @@ public class HomeScreen extends JFrame {
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
         buyTickets.putClientProperty(FlatClientProperties.STYLE,
-                "background: " + ACCENT + "; foreground: #FFFFFF; font: bold +2; margin: 14,12,14,12");
+                "background: " + Theme.ACCENT + "; foreground: #FFFFFF; font: bold +2; margin: 14,12,14,12");
         myBookings.putClientProperty(FlatClientProperties.STYLE, "font: +1; margin: 14,12,14,12");
         logOut.putClientProperty(FlatClientProperties.STYLE, "font: +1; margin: 14,12,14,12");
 
@@ -99,7 +65,7 @@ public class HomeScreen extends JFrame {
         g.anchor = GridBagConstraints.WEST;
 
         var brand = new JLabel("LUMEN CINEMA");
-        brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + ACCENT + "; font: bold +2");
+        brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold +2");
 
         String greeting = currentUser != null ? "Hi, " + currentUser.firstName() : "Hi, Guest";
         String sub = "What would you like to do today?";
@@ -109,7 +75,7 @@ public class HomeScreen extends JFrame {
 
         addRow(card, g, brand, 0);
         addRow(card, g, hi, 10);
-        addRow(card, g, muted(sub), 4);
+        addRow(card, g, Theme.muted(sub), 4);
         addRow(card, g, buyTickets, 40);
         addRow(card, g, myBookings, 12);
         addRow(card, g, logOut, 12);
@@ -198,9 +164,9 @@ public class HomeScreen extends JFrame {
         }
         var sb = new StringBuilder();
         for (Booking b : bookings) {
-            sb.append(String.format("%s | %s (%s %s) | Seats: %s | \u20B1%.2f | %s%n",
+            sb.append(String.format("%s | %s (%s %s) | Seats: %s | %s%.2f | %s%n",
                     b.code(), b.movieTitle(), b.showDate(), b.showTime(),
-                    b.seats(), b.total(), b.status()));
+                    b.seats(), Theme.PESO, b.total(), b.status()));
         }
         var area = new JTextArea(sb.toString(), 8, 46);
         area.setEditable(false);
@@ -214,7 +180,7 @@ public class HomeScreen extends JFrame {
 
     public static void main(String[] args) {
         Database.init();
-        installTheme();
+        Theme.install();
         SwingUtilities.invokeLater(() -> new HomeScreen().setVisible(true));
     }
 
@@ -267,20 +233,20 @@ public class HomeScreen extends JFrame {
         private void drawPoster(Graphics2D g, int idx, int x, int y, int w, int h) {
             for (int i = 1; i <= 8; i++) { // cheap soft shadow
                 g.setColor(new Color(0, 0, 0, 14));
-                g.fillRoundRect(x - i, y - i + 12, w + 2 * i, h + 2 * i, ARC + i, ARC + i);
+                g.fillRoundRect(x - i, y - i + 12, w + 2 * i, h + 2 * i, Theme.ARC + i, Theme.ARC + i);
             }
 
             BufferedImage img = scaledPoster(idx, w, h);
             if (img == null) {
                 g.setColor(new Color(0x2D2D3A));
-                g.fillRoundRect(x, y, w, h, ARC, ARC);
+                g.fillRoundRect(x, y, w, h, Theme.ARC, Theme.ARC);
             } else {
-                g.setClip(new RoundRectangle2D.Float(x, y, w, h, ARC, ARC));
+                g.setClip(new RoundRectangle2D.Float(x, y, w, h, Theme.ARC, Theme.ARC));
                 g.drawImage(img, x, y, null);
                 g.setClip(null);
             }
             g.setColor(new Color(255, 255, 255, 45));
-            g.drawRoundRect(x, y, w - 1, h - 1, ARC, ARC);
+            g.drawRoundRect(x, y, w - 1, h - 1, Theme.ARC, Theme.ARC);
         }
 
         private BufferedImage scaledPoster(int idx, int w, int h) {

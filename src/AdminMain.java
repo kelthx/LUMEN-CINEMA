@@ -1,5 +1,5 @@
 import db.Database;
-import screens.admin.AdminLoginScreen;
+import utils.Theme;
 
 import javax.swing.SwingUtilities;
 
@@ -9,7 +9,7 @@ import javax.swing.SwingUtilities;
 public class AdminMain {
     public static void main(String[] args) {
         Database.init();
-        AdminLoginScreen.installTheme();
-        SwingUtilities.invokeLater(() -> new AdminLoginScreen().setVisible(true));
+        Theme.install();
+        SwingUtilities.invokeLater(() -> new screens.admin.AdminLoginScreen().setVisible(true));
     }
 }

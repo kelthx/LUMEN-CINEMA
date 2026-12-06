@@ -1,5 +1,5 @@
 import db.Database;
-import screens.kiosk.LoginScreen;
+import utils.Theme;
 
 import javax.swing.SwingUtilities;
 
@@ -9,7 +9,7 @@ import javax.swing.SwingUtilities;
 public class KioskMain {
     public static void main(String[] args) {
         Database.init();
-        LoginScreen.installTheme();
-        SwingUtilities.invokeLater(() -> new LoginScreen().setVisible(true));
+        Theme.install();
+        SwingUtilities.invokeLater(() -> new screens.kiosk.LoginScreen().setVisible(true));
     }
 }

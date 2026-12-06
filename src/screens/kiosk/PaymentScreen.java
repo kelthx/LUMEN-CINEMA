@@ -1,13 +1,12 @@
 package screens.kiosk;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.FlatDarkLaf;
-import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
 import model.Account;
 import model.Booking;
 import model.Movie;
+import utils.Theme;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
@@ -33,41 +32,6 @@ import java.util.Map;
  */
 public class PaymentScreen extends JFrame {
 
-    // ---- Shared style: copy this block into every screen -------------------
-    static final String ACCENT    = "#6366F1";   // indigo
-    static final int    ARC       = 12;          // corner radius
-    static final int    FIELD_PAD = 10;          // vertical padding in inputs
-
-    public static void installTheme() {
-        FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
-        FlatDarkLaf.setup();
-        UIManager.put("Component.arc",        ARC);
-        UIManager.put("Button.arc",           ARC);
-        UIManager.put("TextComponent.arc",    ARC);
-        UIManager.put("Component.focusWidth", 1);
-    }
-
-    static JLabel title(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "font: bold +10");
-        return l;
-    }
-
-    static JLabel muted(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground");
-        return l;
-    }
-
-    static <T extends JComponent> T padded(T c) {
-        c.putClientProperty(FlatClientProperties.STYLE,
-                "margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
-        return c;
-    }
-    // ------------------------------------------------------------------------
-
-    private static final String PESO  = "\u20B1";
-    private static final String GREEN = "#4ADE80";
     private static final double STUDENT_DISCOUNT = 0.10;
     private static final double SENIOR_DISCOUNT  = 0.20;
 
@@ -77,7 +41,7 @@ public class PaymentScreen extends JFrame {
     private static final Color CARD_BG       = new Color(0x2D, 0x2F, 0x34);
     private static final Color CARD_BG_HOVER = new Color(0x34, 0x36, 0x3E);
     private static final Color CARD_BG_SEL   = new Color(0x31, 0x32, 0x46);
-    private static final Color ACCENT_COL    = Color.decode(ACCENT);
+    private static final Color ACCENT_COL    = Color.decode(Theme.ACCENT);
 
     private record PaymentMethodOption(String name, String subtitle) {}
 
@@ -165,10 +129,10 @@ public class PaymentScreen extends JFrame {
         bar.setBorder(new EmptyBorder(16, 24, 16, 24));
 
         var brand = new JLabel("LUMEN CINEMA");
-        brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + ACCENT + "; font: bold");
+        brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold");
 
-        var heading = title("Payment");
-        var sub = muted("Choose a payment method to complete your booking");
+        var heading = Theme.title("Payment");
+        var sub = Theme.muted("Choose a payment method to complete your booking");
 
         var left = new JPanel();
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
@@ -212,7 +176,7 @@ public class PaymentScreen extends JFrame {
         stack.add(sectionTitle);
         stack.add(Box.createVerticalStrut(4));
 
-        var sectionSub = muted("Select how you would like to pay");
+        var sectionSub = Theme.muted("Select how you would like to pay");
         sectionSub.setAlignmentX(Component.LEFT_ALIGNMENT);
         stack.add(sectionSub);
         stack.add(Box.createVerticalStrut(18));
@@ -226,7 +190,7 @@ public class PaymentScreen extends JFrame {
         }
 
         stack.add(Box.createVerticalStrut(8));
-        var hint = muted("Instant kiosk confirmation \u2014 no external login or card entry required.");
+        var hint = Theme.muted("Instant kiosk confirmation \u2014 no external login or card entry required.");
         hint.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: -1");
         hint.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -248,7 +212,7 @@ public class PaymentScreen extends JFrame {
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 Color bg = state.selected ? CARD_BG_SEL : (state.hovered ? CARD_BG_HOVER : CARD_BG);
                 g2.setColor(bg);
-                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), ARC, ARC));
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), Theme.ARC, Theme.ARC));
                 g2.dispose();
                 super.paintComponent(g);
             }
@@ -257,14 +221,14 @@ public class PaymentScreen extends JFrame {
         card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         card.setBorder(new FlatLineBorder(
                 new Insets(18, 20, 18, 20),
-                UIManager.getColor("Component.borderColor"), 1, ARC));
+                UIManager.getColor("Component.borderColor"), 1, Theme.ARC));
 
         var radio = new RadioDot(state);
 
         var nameLbl = new JLabel(opt.name());
         nameLbl.putClientProperty(FlatClientProperties.STYLE, "font: bold +3");
 
-        var subLbl = muted(opt.subtitle());
+        var subLbl = Theme.muted(opt.subtitle());
 
         var textCol = new JPanel();
         textCol.setLayout(new BoxLayout(textCol, BoxLayout.Y_AXIS));
@@ -277,7 +241,7 @@ public class PaymentScreen extends JFrame {
 
         var statusPill = new JLabel("Selected");
         statusPill.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: " + ACCENT + "; font: bold -1");
+                "foreground: " + Theme.ACCENT + "; font: bold -1");
         statusPill.setVisible(false);
 
         card.add(radio,      BorderLayout.WEST);
@@ -314,7 +278,7 @@ public class PaymentScreen extends JFrame {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setColor(CARD_BG);
-                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), ARC, ARC));
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), Theme.ARC, Theme.ARC));
                 g2.dispose();
                 super.paintComponent(g);
             }
@@ -329,7 +293,7 @@ public class PaymentScreen extends JFrame {
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
         card.setBorder(new FlatLineBorder(
                 new Insets(18, 18, 18, 18),
-                UIManager.getColor("Component.borderColor"), 1, ARC));
+                UIManager.getColor("Component.borderColor"), 1, Theme.ARC));
 
         // ---- Movie header with 2:3 poster thumbnail ------------------------
         var poster = new JLabel();
@@ -344,7 +308,7 @@ public class PaymentScreen extends JFrame {
             poster.setOpaque(true);
             poster.setText("2:3");
             poster.putClientProperty(FlatClientProperties.STYLE,
-                    "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + ARC);
+                    "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + Theme.ARC);
         }
 
         var movieTitle = new JLabel("<html><body style='width: 170px'>" + escapeHtml(movie.title()) + "</body></html>");
@@ -353,7 +317,7 @@ public class PaymentScreen extends JFrame {
 
         var formatBadge = new JLabel(movie.format());
         formatBadge.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: " + ACCENT + "; font: bold -1");
+                "foreground: " + Theme.ACCENT + "; font: bold -1");
 
         var movieMeta = new JPanel();
         movieMeta.setLayout(new BoxLayout(movieMeta, BoxLayout.Y_AXIS));
@@ -398,12 +362,12 @@ public class PaymentScreen extends JFrame {
         card.add(Box.createVerticalStrut(12));
 
         // ---- Card Total ----------------------------------------------------
-        var totalLbl = muted("TOTAL");
+        var totalLbl = Theme.muted("TOTAL");
         totalLbl.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold -1");
-        var totalVal = new JLabel(String.format("%s%.2f", PESO, grandTotal));
+        var totalVal = new JLabel(String.format("%s%.2f", Theme.PESO, grandTotal));
         totalVal.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: " + ACCENT + "; font: bold +8");
+                "foreground: " + Theme.ACCENT + "; font: bold +8");
 
         var totalRow = new JPanel(new BorderLayout());
         totalRow.setOpaque(false);
@@ -440,7 +404,7 @@ public class PaymentScreen extends JFrame {
                 addBreakdownRow(panel, line.qty() + " \u00D7 " + line.name(), line.lineTotal(), false);
             }
         } else {
-            var noSnacks = muted("No snacks added");
+            var noSnacks = Theme.muted("No snacks added");
             noSnacks.setAlignmentX(Component.LEFT_ALIGNMENT);
             panel.add(Box.createVerticalStrut(2));
             panel.add(noSnacks);
@@ -449,14 +413,14 @@ public class PaymentScreen extends JFrame {
     }
 
     private static void addBreakdownRow(JPanel container, String label, double amount, boolean isDiscount) {
-        var left = isDiscount ? new JLabel(label) : muted(label);
+        var left = isDiscount ? new JLabel(label) : Theme.muted(label);
         String amountText = isDiscount
-                ? String.format("-%s%.2f", PESO, Math.abs(amount))
-                : String.format("%s%.2f", PESO, amount);
+                ? String.format("-%s%.2f", Theme.PESO, Math.abs(amount))
+                : String.format("%s%.2f", Theme.PESO, amount);
         var right = new JLabel(amountText);
         if (isDiscount) {
-            left.putClientProperty(FlatClientProperties.STYLE, "foreground: " + GREEN);
-            right.putClientProperty(FlatClientProperties.STYLE, "foreground: " + GREEN + "; font: bold");
+            left.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS);
+            right.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS + "; font: bold");
         }
 
         var row = new JPanel(new BorderLayout(8, 0));
@@ -469,22 +433,22 @@ public class PaymentScreen extends JFrame {
     }
 
     private JPanel buildFooter() {
-        var back = padded(new JButton("\u2190 Back"));
+        var back = Theme.padded(new JButton("\u2190 Back"));
         back.addActionListener(e -> onBack());
 
         var left = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         left.setOpaque(false);
         left.add(back);
 
-        var totalCap = muted("TOTAL");
+        var totalCap = Theme.muted("TOTAL");
         totalCap.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold -1");
-        var barTotalValue = new JLabel(String.format("%s%.2f", PESO, grandTotal));
+        var barTotalValue = new JLabel(String.format("%s%.2f", Theme.PESO, grandTotal));
         barTotalValue.putClientProperty(FlatClientProperties.STYLE, "font: bold +8");
 
         payBtn.putClientProperty(FlatClientProperties.STYLE,
-                "background: " + ACCENT + "; foreground: #FFFFFF; font: bold; margin: "
-                        + FIELD_PAD + ",20," + FIELD_PAD + ",20");
+                "background: " + Theme.ACCENT + "; foreground: #FFFFFF; font: bold; margin: "
+                        + Theme.FIELD_PAD + ",20," + Theme.FIELD_PAD + ",20");
         payBtn.addActionListener(e -> onConfirmPay());
         getRootPane().setDefaultButton(payBtn);
 
@@ -525,7 +489,7 @@ public class PaymentScreen extends JFrame {
                     new Insets(18, 20, 18, 20),
                     selected ? ACCENT_COL : defaultBorder,
                     selected ? 1.8f : 1f,
-                    ARC));
+                    Theme.ARC));
             refs.card().repaint();
             refs.radio().repaint();
         }
@@ -533,7 +497,7 @@ public class PaymentScreen extends JFrame {
         boolean hasMethod = selectedMethod != null;
         methodSummaryValue.setText(hasMethod ? selectedMethod : "\u2014");
         methodSummaryValue.putClientProperty(FlatClientProperties.STYLE,
-                hasMethod ? "foreground: " + ACCENT + "; font: bold" : "font: bold");
+                hasMethod ? "foreground: " + Theme.ACCENT + "; font: bold" : "font: bold");
         payBtn.setEnabled(hasMethod);
     }
 
@@ -590,7 +554,7 @@ public class PaymentScreen extends JFrame {
             receipt.append("Snacks: ").append(snacksText).append("\n");
         }
         receipt.append("Payment Method: ").append(selectedMethod).append("\n");
-        receipt.append(String.format("Amount Paid: %s%.2f", PESO, grandTotal));
+        receipt.append(String.format("Amount Paid: %s%.2f", Theme.PESO, grandTotal));
 
         JOptionPane.showMessageDialog(this, receipt.toString(),
                 "Booking Confirmed", JOptionPane.INFORMATION_MESSAGE);
@@ -671,7 +635,7 @@ public class PaymentScreen extends JFrame {
     }
 
     private static JPanel metaRow(String key, JLabel valueLabel) {
-        var k = muted(key);
+        var k = Theme.muted(key);
         k.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold -1");
 
@@ -723,7 +687,7 @@ public class PaymentScreen extends JFrame {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g2.setClip(new RoundRectangle2D.Float(0, 0, targetW, targetH, ARC, ARC));
+            g2.setClip(new RoundRectangle2D.Float(0, 0, targetW, targetH, Theme.ARC, Theme.ARC));
             g2.drawImage(src, 0, 0, targetW, targetH, sx, sy, sx + sw, sy + sh, null);
             g2.dispose();
             return new ImageIcon(scaled);
@@ -747,7 +711,7 @@ public class PaymentScreen extends JFrame {
 
     public static void main(String[] args) {
         Database.init();
-        installTheme();
+        Theme.install();
         SwingUtilities.invokeLater(() -> new PaymentScreen().setVisible(true));
     }
 }

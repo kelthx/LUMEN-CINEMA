@@ -1,12 +1,11 @@
 package screens.kiosk;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.FlatDarkLaf;
-import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
 import model.Account;
 import model.Movie;
+import utils.Theme;
 
 import javax.imageio.ImageIO;
 import javax.swing.*;
@@ -30,41 +29,6 @@ import java.util.Map;
  */
 public class SnacksScreen extends JFrame {
 
-    // ---- Shared style: copy this block into every screen -------------------
-    static final String ACCENT    = "#6366F1";   // indigo
-    static final int    ARC       = 12;          // corner radius
-    static final int    FIELD_PAD = 10;          // vertical padding in inputs
-
-    public static void installTheme() {
-        FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
-        FlatDarkLaf.setup();
-        UIManager.put("Component.arc",        ARC);
-        UIManager.put("Button.arc",           ARC);
-        UIManager.put("TextComponent.arc",    ARC);
-        UIManager.put("Component.focusWidth", 1);
-    }
-
-    static JLabel title(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "font: bold +10");
-        return l;
-    }
-
-    static JLabel muted(String text) {
-        var l = new JLabel(text);
-        l.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground");
-        return l;
-    }
-
-    static <T extends JComponent> T padded(T c) {
-        c.putClientProperty(FlatClientProperties.STYLE,
-                "margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
-        return c;
-    }
-    // ------------------------------------------------------------------------
-
-    private static final String PESO  = "\u20B1";
-    private static final String GREEN = "#4ADE80";
     private static final double STUDENT_DISCOUNT = 0.10;
     private static final double SENIOR_DISCOUNT  = 0.20;
     private static final int    MAX_PER_ITEM     = 10;
@@ -73,7 +37,7 @@ public class SnacksScreen extends JFrame {
     private static final int THUMB_H = 96;
 
     private static final Color CARD_BG     = new Color(0x2D, 0x2F, 0x34);
-    private static final Color ACCENT_COL  = Color.decode(ACCENT);
+    private static final Color ACCENT_COL  = Color.decode(Theme.ACCENT);
 
     private record SnackItem(String name, double price, String details) {}
 
@@ -108,7 +72,7 @@ public class SnacksScreen extends JFrame {
     private JPanel summaryCard;
     private final JLabel cardTotalValue = new JLabel();
     private final JLabel barTotalValue  = new JLabel();
-    private final JButton skipBtn       = padded(new JButton("Skip"));
+    private final JButton skipBtn       = Theme.padded(new JButton("Skip"));
     private final JButton continueBtn   = new JButton("Continue \u2192");
 
     public SnacksScreen() {
@@ -168,10 +132,10 @@ public class SnacksScreen extends JFrame {
         bar.setBorder(new EmptyBorder(16, 24, 16, 24));
 
         var brand = new JLabel("LUMEN CINEMA");
-        brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + ACCENT + "; font: bold");
+        brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold");
 
-        var heading = title("Add snacks?");
-        var sub = muted("Optional \u2014 pick food & drinks or skip straight to checkout");
+        var heading = Theme.title("Add snacks?");
+        var sub = Theme.muted("Optional \u2014 pick food & drinks or skip straight to checkout");
 
         var left = new JPanel();
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
@@ -228,7 +192,7 @@ public class SnacksScreen extends JFrame {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setColor(CARD_BG);
-                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), ARC, ARC));
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), Theme.ARC, Theme.ARC));
                 g2.dispose();
                 super.paintComponent(g);
             }
@@ -236,7 +200,7 @@ public class SnacksScreen extends JFrame {
         card.setOpaque(false);
         card.setBorder(new FlatLineBorder(
                 new Insets(14, 14, 14, 14),
-                UIManager.getColor("Component.borderColor"), 1, ARC));
+                UIManager.getColor("Component.borderColor"), 1, Theme.ARC));
 
         // ---- Top text-only details (name + optional description) -----------
         var nameLbl = new JLabel("<html><body style='width: 185px'>" + escapeHtml(item.name()) + "</body></html>");
@@ -258,8 +222,8 @@ public class SnacksScreen extends JFrame {
         }
 
         // ---- Bottom price & quantity stepper -------------------------------
-        var priceLbl = new JLabel(String.format("%s%.2f", PESO, item.price()));
-        priceLbl.putClientProperty(FlatClientProperties.STYLE, "foreground: " + ACCENT + "; font: bold +1");
+        var priceLbl = new JLabel(String.format("%s%.2f", Theme.PESO, item.price()));
+        priceLbl.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold +1");
 
         var minus    = stepperButton("\u2212");
         var qtyLabel = new JLabel("0", SwingConstants.CENTER);
@@ -303,7 +267,7 @@ public class SnacksScreen extends JFrame {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setColor(CARD_BG);
-                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), ARC, ARC));
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), Theme.ARC, Theme.ARC));
                 g2.dispose();
                 super.paintComponent(g);
             }
@@ -318,7 +282,7 @@ public class SnacksScreen extends JFrame {
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
         card.setBorder(new FlatLineBorder(
                 new Insets(18, 18, 18, 18),
-                UIManager.getColor("Component.borderColor"), 1, ARC));
+                UIManager.getColor("Component.borderColor"), 1, Theme.ARC));
         this.summaryCard = card;
 
         // ---- Movie header with 2:3 poster thumbnail ------------------------
@@ -334,7 +298,7 @@ public class SnacksScreen extends JFrame {
             poster.setOpaque(true);
             poster.setText("2:3");
             poster.putClientProperty(FlatClientProperties.STYLE,
-                    "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + ARC);
+                    "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + Theme.ARC);
         }
 
         var movieTitle = new JLabel("<html><body style='width: 170px'>" + escapeHtml(movie.title()) + "</body></html>");
@@ -343,7 +307,7 @@ public class SnacksScreen extends JFrame {
 
         var formatBadge = new JLabel(movie.format());
         formatBadge.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: " + ACCENT + "; font: bold -1");
+                "foreground: " + Theme.ACCENT + "; font: bold -1");
 
         var movieMeta = new JPanel();
         movieMeta.setLayout(new BoxLayout(movieMeta, BoxLayout.Y_AXIS));
@@ -389,11 +353,11 @@ public class SnacksScreen extends JFrame {
         card.add(Box.createVerticalStrut(12));
 
         // ---- Card Total ----------------------------------------------------
-        var totalLbl = muted("TOTAL");
+        var totalLbl = Theme.muted("TOTAL");
         totalLbl.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold -1");
         cardTotalValue.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: " + ACCENT + "; font: bold +8");
+                "foreground: " + Theme.ACCENT + "; font: bold +8");
 
         var totalRow = new JPanel(new BorderLayout());
         totalRow.setOpaque(false);
@@ -410,14 +374,14 @@ public class SnacksScreen extends JFrame {
     }
 
     private JPanel buildFooter() {
-        var back = padded(new JButton("\u2190 Back"));
+        var back = Theme.padded(new JButton("\u2190 Back"));
         back.addActionListener(e -> onBack());
 
         var left = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         left.setOpaque(false);
         left.add(back);
 
-        var totalCap = muted("TOTAL");
+        var totalCap = Theme.muted("TOTAL");
         totalCap.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold -1");
         barTotalValue.putClientProperty(FlatClientProperties.STYLE, "font: bold +8");
@@ -425,8 +389,8 @@ public class SnacksScreen extends JFrame {
         skipBtn.addActionListener(e -> onSkip());
 
         continueBtn.putClientProperty(FlatClientProperties.STYLE,
-                "background: " + ACCENT + "; foreground: #FFFFFF; font: bold; margin: "
-                        + FIELD_PAD + ",20," + FIELD_PAD + ",20");
+                "background: " + Theme.ACCENT + "; foreground: #FFFFFF; font: bold; margin: "
+                        + Theme.FIELD_PAD + ",20," + Theme.FIELD_PAD + ",20");
         continueBtn.addActionListener(e -> onContinue());
         getRootPane().setDefaultButton(continueBtn);
 
@@ -479,7 +443,7 @@ public class SnacksScreen extends JFrame {
                         new Insets(14, 14, 14, 14),
                         qty > 0 ? ACCENT_COL : defaultBorder,
                         qty > 0 ? 1.5f : 1f,
-                        ARC));
+                        Theme.ARC));
             }
         }
 
@@ -502,7 +466,7 @@ public class SnacksScreen extends JFrame {
                 }
             }
         } else {
-            var noSnacks = muted("No snacks added");
+            var noSnacks = Theme.muted("No snacks added");
             noSnacks.setAlignmentX(Component.LEFT_ALIGNMENT);
             breakdownPanel.add(Box.createVerticalStrut(2));
             breakdownPanel.add(noSnacks);
@@ -516,21 +480,21 @@ public class SnacksScreen extends JFrame {
         }
 
         double grandTotal = ticketTotal + snacksSubtotal;
-        String formatted = String.format("%s%.2f", PESO, grandTotal);
+        String formatted = String.format("%s%.2f", Theme.PESO, grandTotal);
         cardTotalValue.setText(formatted);
         barTotalValue.setText(formatted);
         continueBtn.setEnabled(true);
     }
 
     private void addBreakdownRow(String label, double amount, boolean isDiscount) {
-        var left = isDiscount ? new JLabel(label) : muted(label);
+        var left = isDiscount ? new JLabel(label) : Theme.muted(label);
         String amountText = isDiscount
-                ? String.format("-%s%.2f", PESO, Math.abs(amount))
-                : String.format("%s%.2f", PESO, amount);
+                ? String.format("-%s%.2f", Theme.PESO, Math.abs(amount))
+                : String.format("%s%.2f", Theme.PESO, amount);
         var right = new JLabel(amountText);
         if (isDiscount) {
-            left.putClientProperty(FlatClientProperties.STYLE, "foreground: " + GREEN);
-            right.putClientProperty(FlatClientProperties.STYLE, "foreground: " + GREEN + "; font: bold");
+            left.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS);
+            right.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.SUCCESS + "; font: bold");
         }
 
         var row = new JPanel(new BorderLayout(8, 0));
@@ -602,7 +566,7 @@ public class SnacksScreen extends JFrame {
     }
 
     private static JPanel metaRow(String key, String value) {
-        var k = muted(key);
+        var k = Theme.muted(key);
         k.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold -1");
         var v = new JLabel(value == null || value.isBlank() ? "\u2014" : value);
@@ -656,7 +620,7 @@ public class SnacksScreen extends JFrame {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-            g2.setClip(new RoundRectangle2D.Float(0, 0, targetW, targetH, ARC, ARC));
+            g2.setClip(new RoundRectangle2D.Float(0, 0, targetW, targetH, Theme.ARC, Theme.ARC));
             g2.drawImage(src, 0, 0, targetW, targetH, sx, sy, sx + sw, sy + sh, null);
             g2.dispose();
             return new ImageIcon(scaled);
@@ -682,7 +646,7 @@ public class SnacksScreen extends JFrame {
 
     public static void main(String[] args) {
         Database.init();
-        installTheme();
+        Theme.install();
         SwingUtilities.invokeLater(() -> new SnacksScreen().setVisible(true));
     }
 }
