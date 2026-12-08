@@ -43,6 +43,7 @@ public class CreateAccountScreen extends JFrame {
         setContentPane(buildRoot());
         setSize(440, 700);
         setLocationRelativeTo(null);
+        Theme.fullscreen(this);
     }
 
     private JPanel buildRoot() {

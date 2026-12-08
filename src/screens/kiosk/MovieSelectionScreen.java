@@ -52,6 +52,7 @@ public class MovieSelectionScreen extends JFrame {
         setSize(960, 680);
         setMinimumSize(new Dimension(640, 500));
         setLocationRelativeTo(null);
+        Theme.fullscreen(this);
         refreshFromDb();
 
         this.releasePollTimer = new javax.swing.Timer(5000, e -> refreshIfChanged());

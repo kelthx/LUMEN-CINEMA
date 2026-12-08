@@ -106,6 +106,7 @@ public class SnacksScreen extends JFrame {
         setSize(1120, 700);
         setMinimumSize(new Dimension(880, 580));
         setLocationRelativeTo(null);
+        Theme.fullscreen(this);
         refreshSummary();
     }
 

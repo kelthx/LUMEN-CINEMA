@@ -113,6 +113,7 @@ public class AdminPanel extends JFrame {
         setSize(1200, 720);
         setMinimumSize(new Dimension(1000, 600));
         setLocationRelativeTo(null);
+        Theme.fullscreen(this);
 
         refreshAll();
         show("Users");

@@ -66,6 +66,7 @@ public class BuyTicketsScreen extends JFrame {
         setSize(960, 640);
         setMinimumSize(new Dimension(780, 540));
         setLocationRelativeTo(null);
+        Theme.fullscreen(this);
         refreshSummary();
     }
 

@@ -123,6 +123,7 @@ public class SeatSelectionScreen extends JFrame {
         setSize(1120, 700);
         setMinimumSize(new Dimension(880, 580));
         setLocationRelativeTo(null);
+        Theme.fullscreen(this);
         refreshSelectionState(null);
     }
 

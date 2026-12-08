@@ -44,6 +44,7 @@ public class LoginScreen extends JFrame {
         setContentPane(buildRoot());
         setSize(440, 580);
         setLocationRelativeTo(null);
+        Theme.fullscreen(this);
     }
 
     private JPanel buildRoot() {

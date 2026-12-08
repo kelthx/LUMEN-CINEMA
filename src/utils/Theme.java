@@ -63,4 +63,8 @@ public final class Theme {
                 "background: " + ACCENT + "; foreground: #FFFFFF; margin: " + FIELD_PAD + ",16," + FIELD_PAD + ",16");
         return b;
     }
+
+    public static void fullscreen(JFrame frame) {
+        frame.setExtendedState(frame.getExtendedState() | JFrame.MAXIMIZED_BOTH);
+    }
 }

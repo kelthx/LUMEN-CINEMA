@@ -36,6 +36,7 @@ public class AdminLoginScreen extends JFrame {
         setContentPane(buildRoot());
         setSize(440, 540);
         setLocationRelativeTo(null);
+        Theme.fullscreen(this);
     }
 
     private JPanel buildRoot() {

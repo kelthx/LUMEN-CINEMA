@@ -51,6 +51,7 @@ public class HomeScreen extends JFrame {
         setSize(1280, 720);
         setMinimumSize(new Dimension(1000, 560));
         setLocationRelativeTo(null);
+        Theme.fullscreen(this);
     }
 
     private JPanel buildRoot() {
