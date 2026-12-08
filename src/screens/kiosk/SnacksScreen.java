@@ -27,27 +27,27 @@ import java.util.Map;
  */
 public class SnacksScreen extends JFrame {
 
-    private static final int    MAX_PER_ITEM     = 10;
+    private static final int MAX_PER_ITEM = 10;
 
-    private static final Color CARD_BG     = new Color(0x2D, 0x2F, 0x34);
-    private static final Color ACCENT_COL  = Color.decode(Theme.ACCENT);
+    private static final Color CARD_BG = new Color(0x2D, 0x2F, 0x34);
+    private static final Color ACCENT_COL = Color.decode(Theme.ACCENT);
 
-    private record SnackItem(String name, double price, String details) {}
+    private record SnackItem(String name, double price, String details) {
+    }
 
     private static final List<SnackItem> SNACK_CATALOG = List.of(
-            new SnackItem("Regular Popcorn",          90.00,  "Choose variant at any counter on screening day"),
-            new SnackItem("Pop Pouch Popcorn",        135.00, "Choose variant at any counter on screening day"),
-            new SnackItem("XL Bucket Popcorn",        175.00, "Choose variant at any counter on screening day"),
-            new SnackItem("Regular Drinks",           70.00,  "Choose variant at any counter on screening day"),
-            new SnackItem("Large Drinks",             80.00,  "Choose variant at any counter on screening day"),
+            new SnackItem("Regular Popcorn", 90.00, "Choose variant at any counter on screening day"),
+            new SnackItem("Pop Pouch Popcorn", 135.00, "Choose variant at any counter on screening day"),
+            new SnackItem("XL Bucket Popcorn", 175.00, "Choose variant at any counter on screening day"),
+            new SnackItem("Regular Drinks", 70.00, "Choose variant at any counter on screening day"),
+            new SnackItem("Large Drinks", 80.00, "Choose variant at any counter on screening day"),
             new SnackItem("SM Purified Drinking Water", 35.00, ""),
-            new SnackItem("Classic Hotdog Sandwich",  95.00,  ""),
-            new SnackItem("Hotdog Bites",             95.00,  ""),
-            new SnackItem("Chicken Nuggets",          140.00, ""),
-            new SnackItem("Popcorn Value Treat 2",    280.00, "1 XL Bucket Popcorn \u00B7 2 16oz Beverages"),
-            new SnackItem("Combo 1",                  255.00, "1 Hotdog Sandwich \u00B7 1 Fries \u00B7 1 16oz Beverage"),
-            new SnackItem("Popcorn Value Treat 1",    140.00, "1 Regular Popcorn \u00B7 1 Soda")
-    );
+            new SnackItem("Classic Hotdog Sandwich", 95.00, ""),
+            new SnackItem("Hotdog Bites", 95.00, ""),
+            new SnackItem("Chicken Nuggets", 140.00, ""),
+            new SnackItem("Popcorn Value Treat 2", 280.00, "1 XL Bucket Popcorn \u00B7 2 16oz Beverages"),
+            new SnackItem("Combo 1", 255.00, "1 Hotdog Sandwich \u00B7 1 Fries \u00B7 1 16oz Beverage"),
+            new SnackItem("Popcorn Value Treat 1", 140.00, "1 Regular Popcorn \u00B7 1 Soda"));
 
     private final Account currentUser;
     private final Movie movie;
@@ -64,9 +64,9 @@ public class SnacksScreen extends JFrame {
     private final JPanel breakdownPanel = new JPanel();
     private JPanel summaryCard;
     private final JLabel cardTotalValue = new JLabel();
-    private final JLabel barTotalValue  = new JLabel();
-    private final JButton skipBtn       = Theme.padded(new JButton("Skip"));
-    private final JButton continueBtn   = new JButton("Continue \u2192");
+    private final JLabel barTotalValue = new JLabel();
+    private final JButton skipBtn = Theme.padded(new JButton("Skip"));
+    private final JButton continueBtn = new JButton("Continue \u2192");
 
     public SnacksScreen() {
         this(Database.getDefaultAccountByRole(Database.ROLE_USER),
@@ -83,20 +83,21 @@ public class SnacksScreen extends JFrame {
             double discount,
             double ticketTotal,
             List<String> selectedSeats,
-            Map<String, Integer> initialSnacks
-    ) {
+            Map<String, Integer> initialSnacks) {
         super("Lumen Cinema \u2014 Snacks");
-        this.currentUser   = currentUser;
-        this.movie         = movie != null ? movie : defaultPreviewMovie();
-        this.regularQty    = Math.max(0, regularQty);
-        this.studentQty    = Math.max(0, studentQty);
-        this.seniorQty     = Math.max(0, seniorQty);
-        this.discount      = Math.max(0, discount);
-        this.ticketTotal   = Math.max(0, ticketTotal);
+        this.currentUser = currentUser;
+        this.movie = movie != null ? movie : defaultPreviewMovie();
+        this.regularQty = Math.max(0, regularQty);
+        this.studentQty = Math.max(0, studentQty);
+        this.seniorQty = Math.max(0, seniorQty);
+        this.discount = Math.max(0, discount);
+        this.ticketTotal = Math.max(0, ticketTotal);
         this.selectedSeats = selectedSeats != null ? List.copyOf(selectedSeats) : List.of();
 
         for (SnackItem item : SNACK_CATALOG) {
-            int initQty = initialSnacks != null ? Math.max(0, Math.min(MAX_PER_ITEM, initialSnacks.getOrDefault(item.name(), 0))) : 0;
+            int initQty = initialSnacks != null
+                    ? Math.max(0, Math.min(MAX_PER_ITEM, initialSnacks.getOrDefault(item.name(), 0)))
+                    : 0;
             snackCounts.put(item.name(), initQty);
         }
 
@@ -115,7 +116,7 @@ public class SnacksScreen extends JFrame {
     private JPanel buildRoot() {
         var root = new JPanel(new BorderLayout());
         root.add(buildTopBar(), BorderLayout.NORTH);
-        root.add(buildBody(),   BorderLayout.CENTER);
+        root.add(buildBody(), BorderLayout.CENTER);
         root.add(buildFooter(), BorderLayout.SOUTH);
         return root;
     }
@@ -133,7 +134,7 @@ public class SnacksScreen extends JFrame {
         var left = new JPanel();
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
         left.setOpaque(false);
-        for (var c : new JComponent[]{ brand, heading, sub }) {
+        for (var c : new JComponent[] { brand, heading, sub }) {
             c.setAlignmentX(Component.LEFT_ALIGNMENT);
             left.add(c);
             left.add(Box.createVerticalStrut(2));
@@ -173,7 +174,7 @@ public class SnacksScreen extends JFrame {
 
         var body = new JPanel(new BorderLayout(28, 0));
         body.setBorder(new EmptyBorder(20, 24, 20, 24));
-        body.add(scroll,      BorderLayout.CENTER);
+        body.add(scroll, BorderLayout.CENTER);
         body.add(summaryWrap, BorderLayout.EAST);
         return body;
     }
@@ -207,7 +208,8 @@ public class SnacksScreen extends JFrame {
 
         if (item.details() != null && !item.details().isBlank()) {
             topText.add(Box.createVerticalStrut(4));
-            var descLbl = new JLabel("<html><body style='width: 185px'>" + escapeHtml(item.details()) + "</body></html>");
+            var descLbl = new JLabel(
+                    "<html><body style='width: 185px'>" + escapeHtml(item.details()) + "</body></html>");
             descLbl.putClientProperty(FlatClientProperties.STYLE,
                     "foreground: $Label.disabledForeground; font: -1");
             descLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -218,14 +220,14 @@ public class SnacksScreen extends JFrame {
         var priceLbl = new JLabel(Pricing.money(item.price()));
         priceLbl.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold +1");
 
-        var minus    = stepperButton("\u2212");
+        var minus = stepperButton("\u2212");
         var qtyLabel = new JLabel("0", SwingConstants.CENTER);
         qtyLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold +2");
         qtyLabel.setPreferredSize(new Dimension(24, 30));
-        var plus     = stepperButton("+");
+        var plus = stepperButton("+");
 
         minus.addActionListener(e -> adjustSnack(item.name(), -1));
-        plus.addActionListener(e  -> adjustSnack(item.name(), +1));
+        plus.addActionListener(e -> adjustSnack(item.name(), +1));
 
         var stepper = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         stepper.setOpaque(false);
@@ -236,9 +238,9 @@ public class SnacksScreen extends JFrame {
         var bottomRow = new JPanel(new BorderLayout(8, 0));
         bottomRow.setOpaque(false);
         bottomRow.add(priceLbl, BorderLayout.WEST);
-        bottomRow.add(stepper,  BorderLayout.EAST);
+        bottomRow.add(stepper, BorderLayout.EAST);
 
-        card.add(topText,   BorderLayout.CENTER);
+        card.add(topText, BorderLayout.CENTER);
         card.add(bottomRow, BorderLayout.SOUTH);
 
         return new SnackCardRefs(card, minus, qtyLabel, plus);
@@ -313,7 +315,7 @@ public class SnacksScreen extends JFrame {
 
         var header = new JPanel(new BorderLayout(12, 0));
         header.setOpaque(false);
-        header.add(poster,    BorderLayout.WEST);
+        header.add(poster, BorderLayout.WEST);
         header.add(movieMeta, BorderLayout.CENTER);
         header.setAlignmentX(Component.LEFT_ALIGNMENT);
         header.setMaximumSize(new Dimension(Integer.MAX_VALUE, header.getPreferredSize().height));
@@ -355,7 +357,7 @@ public class SnacksScreen extends JFrame {
         var totalRow = new JPanel(new BorderLayout());
         totalRow.setOpaque(false);
         totalRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        totalRow.add(totalLbl,       BorderLayout.WEST);
+        totalRow.add(totalLbl, BorderLayout.WEST);
         totalRow.add(cardTotalValue, BorderLayout.EAST);
         totalRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, totalRow.getPreferredSize().height));
         card.add(totalRow);
@@ -396,7 +398,7 @@ public class SnacksScreen extends JFrame {
 
         var bar = new JPanel(new BorderLayout());
         bar.setBorder(new EmptyBorder(14, 24, 16, 24));
-        bar.add(left,  BorderLayout.WEST);
+        bar.add(left, BorderLayout.WEST);
         bar.add(right, BorderLayout.EAST);
 
         var wrapper = new JPanel(new BorderLayout());
@@ -412,7 +414,8 @@ public class SnacksScreen extends JFrame {
     private void adjustSnack(String name, int delta) {
         int current = snackCounts.getOrDefault(name, 0);
         int updated = Math.max(0, Math.min(MAX_PER_ITEM, current + delta));
-        if (updated == current) return;
+        if (updated == current)
+            return;
         snackCounts.put(name, updated);
         refreshSummary();
     }
@@ -440,15 +443,19 @@ public class SnacksScreen extends JFrame {
             }
         }
 
-        double basePrice   = Math.max(0, movie.price());
+        double basePrice = Math.max(0, movie.price());
         double studentUnit = Pricing.roundCents(basePrice * (1.0 - Pricing.STUDENT_DISCOUNT));
-        double seniorUnit  = Pricing.roundCents(basePrice * (1.0 - Pricing.SENIOR_DISCOUNT));
+        double seniorUnit = Pricing.roundCents(basePrice * (1.0 - Pricing.SENIOR_DISCOUNT));
 
         breakdownPanel.removeAll();
-        if (regularQty > 0) addBreakdownRow(regularQty + " \u00D7 Regular",      regularQty * basePrice,   false);
-        if (studentQty > 0) addBreakdownRow(studentQty + " \u00D7 Student",      studentQty * studentUnit, false);
-        if (seniorQty > 0)  addBreakdownRow(seniorQty  + " \u00D7 Senior / PWD", seniorQty  * seniorUnit,  false);
-        if (discount > 0)   addBreakdownRow("Discounts saved", -discount, true);
+        if (regularQty > 0)
+            addBreakdownRow(regularQty + " \u00D7 Regular", regularQty * basePrice, false);
+        if (studentQty > 0)
+            addBreakdownRow(studentQty + " \u00D7 Student", studentQty * studentUnit, false);
+        if (seniorQty > 0)
+            addBreakdownRow(seniorQty + " \u00D7 Senior / PWD", seniorQty * seniorUnit, false);
+        if (discount > 0)
+            addBreakdownRow("Discounts saved", -discount, true);
 
         if (totalSnackQty > 0) {
             breakdownPanel.add(Box.createVerticalStrut(4));
@@ -493,7 +500,7 @@ public class SnacksScreen extends JFrame {
         var row = new JPanel(new BorderLayout(8, 0));
         row.setOpaque(false);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
-        row.add(left,  BorderLayout.CENTER);
+        row.add(left, BorderLayout.CENTER);
         row.add(right, BorderLayout.EAST);
         breakdownPanel.add(row);
         breakdownPanel.add(Box.createVerticalStrut(4));
@@ -541,7 +548,8 @@ public class SnacksScreen extends JFrame {
     private void onContinue() {
         Map<String, Integer> chosen = new LinkedHashMap<>();
         for (var e : snackCounts.entrySet()) {
-            if (e.getValue() > 0) chosen.put(e.getKey(), e.getValue());
+            if (e.getValue() > 0)
+                chosen.put(e.getKey(), e.getValue());
         }
         new PaymentScreen(currentUser, movie, regularQty, studentQty, seniorQty,
                 discount, ticketTotal, selectedSeats, chosen, selectedSnackLines(), computeSnacksTotal())
@@ -554,7 +562,8 @@ public class SnacksScreen extends JFrame {
     // =========================================================================
 
     private static String escapeHtml(String s) {
-        if (s == null) return "";
+        if (s == null)
+            return "";
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
@@ -584,7 +593,8 @@ public class SnacksScreen extends JFrame {
     private static Movie defaultPreviewMovie() {
         List<Movie> movies = Database.getAllMovies();
         for (Movie m : movies) {
-            if (!m.comingSoon()) return m;
+            if (!m.comingSoon())
+                return m;
         }
         return new Movie(0, "Sample Movie", "", Posters.path("poster1.png"),
                 "Regular", "Cinema 1", "2026-12-06", "14:30", 300.00, false, 0);
@@ -594,7 +604,8 @@ public class SnacksScreen extends JFrame {
         return Math.max(0, defaultPreviewMovie().price()) * qty;
     }
 
-    private record SnackCardRefs(JPanel card, JButton minus, JLabel qtyLabel, JButton plus) {}
+    private record SnackCardRefs(JPanel card, JButton minus, JLabel qtyLabel, JButton plus) {
+    }
 
     public static void main(String[] args) {
         Database.init();

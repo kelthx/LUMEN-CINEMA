@@ -7,20 +7,32 @@ import com.formdev.flatlaf.FlatLaf;
 import javax.swing.*;
 import java.util.Map;
 
-/** Shared look for every screen. Change a value here and the whole app follows. */
+/**
+ * Shared look for every screen. Change a value here and the whole app follows.
+ */
 public final class Theme {
 
-    public static final String ACCENT = "#6366F1";   // indigo
-    public static final int ARC = 12;                // corner radius
-    public static final int FIELD_PAD = 10;          // vertical padding in inputs/buttons
+    public static final String ACCENT = "#FF9000"; // accent highlight
+    public static final String BACKGROUND = "#000000"; // dark mode background (FlatDarkLaf default: #3C3F41)
 
-    public static final String ERROR = "#F87171";    // red
-    public static final String SUCCESS = "#4ADE80";  // green
+    public static final String TEXT = "#FFFFFF"; // primary text (FlatDarkLaf default)
+    public static final String TEXT_MUTED = "#A3A3A3"; // secondary / muted text (FlatDarkLaf default)
 
-    private Theme() {}
+    public static final int ARC = 12; // corner radius
+    public static final int FIELD_PAD = 10; // vertical padding in inputs/buttons
+
+    public static final String ERROR = "#F87171"; // red
+    public static final String SUCCESS = "#4ADE80"; // green
+
+    private Theme() {
+    }
 
     public static void install() {
-        FlatLaf.setGlobalExtraDefaults(Map.of("@accentColor", ACCENT));
+        FlatLaf.setGlobalExtraDefaults(Map.of(
+                "@accentColor", ACCENT,
+                "@background", BACKGROUND,
+                "@foreground", TEXT,
+                "@disabledForeground", TEXT_MUTED));
         FlatDarkLaf.setup();
         UIManager.put("Component.arc", ARC);
         UIManager.put("Button.arc", ARC);

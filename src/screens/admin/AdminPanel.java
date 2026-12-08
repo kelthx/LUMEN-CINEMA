@@ -532,7 +532,7 @@ public class AdminPanel extends JFrame {
                 posterFile[0] != null ? posterFile[0].getName() : "No image selected"
         );
         posterThumb.putClientProperty(FlatClientProperties.STYLE, posterFile[0] != null
-                ? "foreground: #FFFFFF; font: plain"
+                ? "foreground: " + Theme.TEXT + "; font: plain"
                 : "foreground: $Label.disabledForeground; font: italic");
         posterThumb.setHorizontalAlignment(SwingConstants.CENTER);
         posterThumb.setPreferredSize(new Dimension(340, 28));
@@ -553,7 +553,7 @@ public class AdminPanel extends JFrame {
                 posterFile[0] = chooser.getSelectedFile();
                 posterThumb.setText(posterFile[0].getName());
                 posterThumb.putClientProperty(FlatClientProperties.STYLE,
-                        "foreground: #FFFFFF; font: plain");
+                        "foreground: " + Theme.TEXT + "; font: plain");
             }
         });
 
