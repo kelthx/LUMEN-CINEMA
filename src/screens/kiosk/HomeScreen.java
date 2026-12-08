@@ -3,9 +3,7 @@ package screens.kiosk;
 import com.formdev.flatlaf.FlatClientProperties;
 import db.Database;
 import model.Account;
-import model.Booking;
 import utils.Posters;
-import utils.Pricing;
 import utils.Theme;
 
 import javax.swing.*;
@@ -111,26 +109,8 @@ public class HomeScreen extends JFrame {
     }
 
     private void onMyBookings() {
-        if (currentUser == null) {
-            JOptionPane.showMessageDialog(this, "No active user session.", "My Bookings",
-                    JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        List<Booking> bookings = Database.getBookingsByAccount(currentUser.id());
-        if (bookings.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "You have no bookings yet.", "My Bookings",
-                    JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        var sb = new StringBuilder();
-        for (Booking b : bookings) {
-            sb.append(String.format("%s | %s (%s %s) | Seats: %s | %s | %s%n",
-                    b.code(), b.movieTitle(), b.showDate(), b.showTime(),
-                    b.seats(), Pricing.money(b.total()), b.status()));
-        }
-        var area = new JTextArea(sb.toString(), 8, 46);
-        area.setEditable(false);
-        JOptionPane.showMessageDialog(this, new JScrollPane(area), "My Bookings", JOptionPane.PLAIN_MESSAGE);
+        new MyBookingsScreen(currentUser).setVisible(true);
+        dispose();
     }
 
     private void onLogOut() {
