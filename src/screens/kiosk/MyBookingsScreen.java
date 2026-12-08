@@ -18,7 +18,7 @@ import java.util.List;
 
 /**
  * My Bookings screen — displays the logged-in customer's booking history in a
- * styled table with full receipt inspection on double-click or button click.
+ * styled table, and opens {@link TicketScreen} on double-click or button click.
  *
  * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
  */
@@ -39,7 +39,7 @@ public class MyBookingsScreen extends JFrame {
 
     private final JLabel subtitleLabel = Theme.muted("Your ticket and snack booking history");
     private final JLabel summaryLabel = Theme.muted("0 bookings");
-    private final JButton viewDetailsBtn = Theme.padded(new JButton("View Details"));
+    private final JButton viewDetailsBtn = Theme.padded(new JButton("View Tickets"));
 
     public MyBookingsScreen() {
         this(Database.getDefaultAccountByRole(Database.ROLE_USER));
@@ -153,7 +153,7 @@ public class MyBookingsScreen extends JFrame {
             @Override
             public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2 && bookingsTable.getSelectedRow() >= 0) {
-                    showSelectedBookingDetails();
+                    showSelectedTickets();
                 }
             }
         });
@@ -175,14 +175,14 @@ public class MyBookingsScreen extends JFrame {
         var bar = new JPanel(new BorderLayout(16, 0));
         bar.setBorder(new EmptyBorder(14, 24, 14, 24));
 
-        var hint = Theme.muted("Double-click a row to view full booking details");
+        var hint = Theme.muted("Double-click a row to view your tickets");
         var left = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
         left.setOpaque(false);
         left.add(summaryLabel);
         left.add(hint);
 
         viewDetailsBtn.setEnabled(false);
-        viewDetailsBtn.addActionListener(e -> showSelectedBookingDetails());
+        viewDetailsBtn.addActionListener(e -> showSelectedTickets());
 
         var buyTicketsBtn = Theme.primary("Buy Tickets");
         buyTicketsBtn.addActionListener(e -> onBuyTickets());
@@ -258,48 +258,15 @@ public class MyBookingsScreen extends JFrame {
         viewDetailsBtn.setEnabled(!bookings.isEmpty() && bookingsTable.getSelectedRow() >= 0);
     }
 
-    private void showSelectedBookingDetails() {
+    private void showSelectedTickets() {
         int viewRow = bookingsTable.getSelectedRow();
         if (viewRow < 0) return;
 
         int modelRow = bookingsTable.convertRowIndexToModel(viewRow);
         if (modelRow < 0 || modelRow >= bookings.size()) return;
 
-        Booking b = bookings.get(modelRow);
-        var details = new StringBuilder();
-        details.append("Booking Code: ").append(displayOrDash(b.code())).append("\n");
-        details.append("Status: ").append(displayOrDash(b.status())).append("\n\n");
-        details.append("Movie: ").append(displayOrDash(b.movieTitle()));
-        if (b.format() != null && !b.format().isBlank()) {
-            details.append(" (").append(b.format()).append(")");
-        }
-        details.append("\n");
-        details.append("Schedule: ").append(displayOrDash(b.showDate()))
-               .append(" at ").append(displayOrDash(b.showTime()));
-        if (b.hall() != null && !b.hall().isBlank()) {
-            details.append(" \u00B7 ").append(b.hall());
-        }
-        details.append("\n");
-        details.append("Seats: ").append(displayOrDash(b.seats())).append("\n");
-        if (b.ticketTypes() != null && !b.ticketTypes().isBlank()) {
-            details.append("Tickets: ").append(b.ticketTypes()).append("\n");
-        }
-        details.append("Snacks: ").append(displayOrDash(b.snacks())).append("\n\n");
-        details.append("Payment Method: ").append(displayOrDash(b.paymentMethod())).append("\n");
-        if (b.discount() > 0) {
-            details.append("Discount: -").append(Pricing.money(b.discount())).append("\n");
-        }
-        if (b.paymentFee() > 0) {
-            details.append("Payment Fee: ").append(Pricing.money(b.paymentFee())).append("\n");
-        }
-        details.append("Total Paid: ").append(Pricing.money(b.total())).append("\n");
-        if (b.soldAt() != null && !b.soldAt().isBlank()) {
-            details.append("Booked At: ").append(b.soldAt());
-        }
-
-        JOptionPane.showMessageDialog(this, details.toString(),
-                "Booking Details \u2014 " + displayOrDash(b.code()),
-                JOptionPane.INFORMATION_MESSAGE);
+        new TicketScreen(currentUser, bookings.get(modelRow), true).setVisible(true);
+        dispose();
     }
 
     private void onBuyTickets() {

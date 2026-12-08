@@ -24,7 +24,8 @@ import java.util.Map;
 /**
  * Payment screen — the final step of the kiosk booking flow after {@link SnacksScreen}.
  * Offers mock {@code Card} and {@code Phone Wallet} payment options (without requesting
- * external credentials), saves the confirmed booking to SQLite, and returns to {@link HomeScreen}.
+ * external credentials), saves the confirmed booking to SQLite, and opens
+ * {@link TicketScreen}.
  *
  * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
  */
@@ -512,10 +513,10 @@ public class PaymentScreen extends JFrame {
         String snacksText  = formattedSnacksSummary();
         int seatCount      = Math.max(1, regularQty + studentQty + seniorQty);
 
-        String bookingCode = "LMN-PREVIEW";
+        Booking booking = null;
         if (movie.id() > 0 && payer != null && payer.id() > 0) {
             try {
-                Booking created = Database.createBooking(
+                booking = Database.createBooking(
                         payer.id(),
                         movie.id(),
                         seatsText,
@@ -528,7 +529,6 @@ public class PaymentScreen extends JFrame {
                         0.0,
                         Database.BOOKING_PAID
                 );
-                if (created != null) bookingCode = created.code();
             } catch (RuntimeException ex) {
                 JOptionPane.showMessageDialog(this, ex.getMessage(),
                         "Could Not Complete Booking", JOptionPane.ERROR_MESSAGE);
@@ -536,23 +536,15 @@ public class PaymentScreen extends JFrame {
             }
         }
 
-        var receipt = new StringBuilder();
-        receipt.append("Payment confirmed! Enjoy your movie.\n\n");
-        receipt.append("Booking Code: ").append(bookingCode).append("\n");
-        receipt.append("Movie: ").append(movie.title()).append(" (").append(movie.format()).append(")\n");
-        receipt.append("Schedule: ").append(movie.showDate()).append(" at ").append(movie.showTime())
-               .append(" \u00B7 ").append(movie.hall()).append("\n");
-        receipt.append("Seats: ").append(seatsText).append("\n");
-        if (!snacksText.isEmpty()) {
-            receipt.append("Snacks: ").append(snacksText).append("\n");
+        if (booking == null) {
+            // Standalone preview: nothing was saved, so build a sample ticket
+            booking = new Booking(0, "LMN-PREVIEW", 0, "", "", movie.id(), movie.title(),
+                    movie.showDate(), movie.showTime(), movie.hall(), movie.format(),
+                    seatsText, ticketTypes, seatCount, snacksText, discount, grandTotal,
+                    selectedMethod, 0.0, Database.BOOKING_PAID, "");
         }
-        receipt.append("Payment Method: ").append(selectedMethod).append("\n");
-        receipt.append("Amount Paid: ").append(Pricing.money(grandTotal));
 
-        JOptionPane.showMessageDialog(this, receipt.toString(),
-                "Booking Confirmed", JOptionPane.INFORMATION_MESSAGE);
-
-        new HomeScreen(payer).setVisible(true);
+        new TicketScreen(payer, booking).setVisible(true);
         dispose();
     }
 

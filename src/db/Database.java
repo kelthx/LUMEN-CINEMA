@@ -57,26 +57,30 @@ public final class Database {
 
     private static volatile boolean initialized = false;
 
-    private Database() {}
+    private Database() {
+    }
 
     /** Aggregated ticket, revenue, and discount totals for one reporting window. */
-    public record PeriodStats(int tickets, double revenue, double discounts) {}
+    public record PeriodStats(int tickets, double revenue, double discounts) {
+    }
 
     /** Sales dashboard metrics for Today, This Week, This Month, and This Year. */
-    public record SalesSummary(PeriodStats today, PeriodStats week, PeriodStats month, PeriodStats year) {}
+    public record SalesSummary(PeriodStats today, PeriodStats week, PeriodStats month, PeriodStats year) {
+    }
 
     /**
      * Ensures {@code cinema.db} exists, creates all schema tables if absent,
      * and seeds the default user and admin credentials when missing.
      */
     public static synchronized void init() {
-        if (initialized) return;
+        if (initialized)
+            return;
 
         try (Connection conn = rawConnect(); Statement st = conn.createStatement()) {
             st.execute("""
                     CREATE TABLE IF NOT EXISTS accounts (
                         id            INTEGER PRIMARY KEY AUTOINCREMENT,
-                        serial_no     TEXT NOT NULL UNIQUE,
+                        serial_no        TEXT NOT NULL UNIQUE,
                         first_name    TEXT NOT NULL,
                         last_name     TEXT NOT NULL,
                         identifier    TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -136,7 +140,7 @@ public final class Database {
     private static void ensureMovieColumns(Connection conn) throws SQLException {
         Set<String> cols = new HashSet<>();
         try (Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery("PRAGMA table_info(movies)")) {
+                ResultSet rs = st.executeQuery("PRAGMA table_info(movies)")) {
             while (rs.next()) {
                 cols.add(rs.getString("name").toLowerCase(Locale.ROOT));
             }
@@ -164,7 +168,8 @@ public final class Database {
     }
 
     private static Connection connect() throws SQLException {
-        if (!initialized) init();
+        if (!initialized)
+            init();
         return rawConnect();
     }
 
@@ -195,8 +200,7 @@ public final class Database {
             String lastName,
             String identifier,
             char[] password,
-            String role
-    ) throws SQLException {
+            String role) throws SQLException {
         String sql = """
                 INSERT INTO accounts (serial_no, first_name, last_name, identifier, password_hash, role)
                 VALUES (?, ?, ?, ?, ?, ?)
@@ -222,9 +226,11 @@ public final class Database {
     // =========================================================================
 
     /**
-     * Authenticates an account for the given role ({@link #ROLE_USER} or {@link #ROLE_ADMIN}).
+     * Authenticates an account for the given role ({@link #ROLE_USER} or
+     * {@link #ROLE_ADMIN}).
      *
-     * @return the matching {@link Account}, or {@code null} if credentials are invalid
+     * @return the matching {@link Account}, or {@code null} if credentials are
+     *         invalid
      */
     public static Account authenticate(String identifier, char[] password, String role) {
         if (identifier == null || identifier.isBlank() || password == null || password.length == 0) {
@@ -239,9 +245,11 @@ public final class Database {
             ps.setString(1, identifier.trim());
             ps.setString(2, role);
             try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) return null;
+                if (!rs.next())
+                    return null;
                 String storedHash = rs.getString("password_hash");
-                if (!verifyPassword(password, storedHash)) return null;
+                if (!verifyPassword(password, storedHash))
+                    return null;
                 return mapAccount(rs);
             }
         } catch (SQLException e) {
@@ -250,7 +258,8 @@ public final class Database {
     }
 
     /**
-     * Registers a new kiosk user account with a generated {@code USR-XXXXX} serial number.
+     * Registers a new kiosk user account with a generated {@code USR-XXXXX} serial
+     * number.
      *
      * @throws IllegalArgumentException if the email is already registered
      */
@@ -283,7 +292,8 @@ public final class Database {
     }
 
     /**
-     * Returns the first account matching {@code role} (used when running standalone screen previews).
+     * Returns the first account matching {@code role} (used when running standalone
+     * screen previews).
      */
     public static Account getDefaultAccountByRole(String role) {
         String sql = """
@@ -304,32 +314,35 @@ public final class Database {
     }
 
     /**
-     * Lists accounts matching an optional search term across serial number, name, and email/username.
+     * Lists accounts matching an optional search term across serial number, name,
+     * and email/username.
      */
     public static List<Account> getAccounts(String search) {
         String query = search == null ? "" : search.trim();
         boolean hasFilter = !query.isEmpty();
         String sql = hasFilter
                 ? """
-                  SELECT id, serial_no, first_name, last_name, identifier, role
-                  FROM accounts
-                  WHERE serial_no LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR identifier LIKE ?
-                  ORDER BY id ASC
-                  """
+                        SELECT id, serial_no, first_name, last_name, identifier, role
+                        FROM accounts
+                        WHERE serial_no LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR identifier LIKE ?
+                        ORDER BY id ASC
+                        """
                 : """
-                  SELECT id, serial_no, first_name, last_name, identifier, role
-                  FROM accounts
-                  ORDER BY id ASC
-                  """;
+                        SELECT id, serial_no, first_name, last_name, identifier, role
+                        FROM accounts
+                        ORDER BY id ASC
+                        """;
 
         List<Account> list = new ArrayList<>();
         try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
             if (hasFilter) {
                 String pattern = "%" + query + "%";
-                for (int i = 1; i <= 4; i++) ps.setString(i, pattern);
+                for (int i = 1; i <= 4; i++)
+                    ps.setString(i, pattern);
             }
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) list.add(mapAccount(rs));
+                while (rs.next())
+                    list.add(mapAccount(rs));
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to query accounts", e);
@@ -338,7 +351,8 @@ public final class Database {
     }
 
     /**
-     * Returns total, admin, and user account counts: {@code [total, admins, users]}.
+     * Returns total, admin, and user account counts:
+     * {@code [total, admins, users]}.
      */
     public static int[] getAccountCounts() {
         String sql = """
@@ -348,12 +362,12 @@ public final class Database {
                 FROM accounts
                 """;
         try (Connection conn = connect();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
+                Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery(sql)) {
             if (rs.next()) {
-                return new int[]{rs.getInt("total"), rs.getInt("admins"), rs.getInt("users")};
+                return new int[] { rs.getInt("total"), rs.getInt("admins"), rs.getInt("users") };
             }
-            return new int[]{0, 0, 0};
+            return new int[] { 0, 0, 0 };
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to count accounts", e);
         }
@@ -371,7 +385,8 @@ public final class Database {
                     if (dash >= 0 && dash + 1 < s.length()) {
                         try {
                             int num = Integer.parseInt(s.substring(dash + 1));
-                            if (num > max) max = num;
+                            if (num > max)
+                                max = num;
                         } catch (NumberFormatException ignored) {
                             // Ignore manually formatted serials
                         }
@@ -389,8 +404,7 @@ public final class Database {
                 rs.getString("first_name"),
                 rs.getString("last_name"),
                 rs.getString("identifier"),
-                rs.getString("role")
-        );
+                rs.getString("role"));
     }
 
     // =========================================================================
@@ -406,8 +420,7 @@ public final class Database {
             String showDate,
             String showTime,
             double price,
-            boolean comingSoon
-    ) {
+            boolean comingSoon) {
         return addMovie(title, description, posterPath, format, hall, showDate, showTime,
                 price, comingSoon, "", "");
     }
@@ -423,8 +436,7 @@ public final class Database {
             double price,
             boolean comingSoon,
             String openDate,
-            String openTime
-    ) {
+            String openTime) {
         String sql = """
                 INSERT INTO movies
                     (title, description, poster_path, format, hall, show_date, show_time,
@@ -440,7 +452,7 @@ public final class Database {
         String cleanOpenTime = openTime == null ? "" : openTime.trim();
 
         try (Connection conn = connect();
-             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+                PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, cleanTitle);
             ps.setString(2, cleanDesc);
             ps.setString(3, cleanPoster);
@@ -473,8 +485,7 @@ public final class Database {
             String showDate,
             String showTime,
             double price,
-            boolean comingSoon
-    ) {
+            boolean comingSoon) {
         updateMovie(id, title, description, posterPath, format, hall, showDate, showTime,
                 price, comingSoon, "", "");
     }
@@ -491,8 +502,7 @@ public final class Database {
             double price,
             boolean comingSoon,
             String openDate,
-            String openTime
-    ) {
+            String openTime) {
         String sql = """
                 UPDATE movies
                 SET title = ?, description = ?, poster_path = ?, format = ?, hall = ?,
@@ -526,7 +536,7 @@ public final class Database {
 
     public static void deleteMovie(int id) {
         try (Connection conn = connect();
-             PreparedStatement ps = conn.prepareStatement("DELETE FROM movies WHERE id = ?")) {
+                PreparedStatement ps = conn.prepareStatement("DELETE FROM movies WHERE id = ?")) {
             ps.setInt(1, id);
             ps.executeUpdate();
         } catch (SQLException e) {
@@ -544,8 +554,8 @@ public final class Database {
                 """;
         List<Movie> list = new ArrayList<>();
         try (Connection conn = connect();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
+                Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery(sql)) {
             while (rs.next()) {
                 list.add(new Movie(
                         rs.getInt("id"),
@@ -561,8 +571,7 @@ public final class Database {
                         rs.getInt("seats_sold"),
                         nonNull(rs.getString("blocked_seats")),
                         nonNull(rs.getString("open_date")),
-                        nonNull(rs.getString("open_time"))
-                ));
+                        nonNull(rs.getString("open_time"))));
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to load movies", e);
@@ -571,10 +580,12 @@ public final class Database {
     }
 
     /**
-     * Returns uppercase seat codes (e.g., {@code "B4"}) marked blocked by an admin for {@code movieId}.
+     * Returns uppercase seat codes (e.g., {@code "B4"}) marked blocked by an admin
+     * for {@code movieId}.
      */
     public static Set<String> getBlockedSeats(int movieId) {
-        if (movieId <= 0) return Set.of();
+        if (movieId <= 0)
+            return Set.of();
         try (Connection conn = connect()) {
             return loadBlockedSeats(conn, movieId);
         } catch (SQLException e) {
@@ -583,15 +594,18 @@ public final class Database {
     }
 
     /**
-     * Replaces the admin-blocked seats set for {@code movieId} with a cleanly sorted list.
+     * Replaces the admin-blocked seats set for {@code movieId} with a cleanly
+     * sorted list.
      */
     public static void updateBlockedSeats(int movieId, Collection<String> blockedSeats) {
-        if (movieId <= 0) return;
+        if (movieId <= 0)
+            return;
         List<String> clean = new ArrayList<>();
         if (blockedSeats != null) {
             Set<String> dedup = new HashSet<>();
             for (String s : blockedSeats) {
-                if (s == null) continue;
+                if (s == null)
+                    continue;
                 String code = s.trim().toUpperCase(Locale.ROOT);
                 if (!code.isEmpty() && dedup.add(code)) {
                     clean.add(code);
@@ -602,7 +616,7 @@ public final class Database {
         String serialized = String.join(", ", clean);
 
         try (Connection conn = connect();
-             PreparedStatement ps = conn.prepareStatement("UPDATE movies SET blocked_seats = ? WHERE id = ?")) {
+                PreparedStatement ps = conn.prepareStatement("UPDATE movies SET blocked_seats = ? WHERE id = ?")) {
             ps.setString(1, serialized);
             ps.setInt(2, movieId);
             ps.executeUpdate();
@@ -622,7 +636,8 @@ public final class Database {
     }
 
     public static boolean isMovieComingSoonAt(Movie movie, LocalDateTime now) {
-        if (movie == null) return true;
+        if (movie == null)
+            return true;
         if (movie.comingSoon() || movie.showDate().isBlank() || movie.showTime().isBlank()) {
             return true;
         }
@@ -633,7 +648,8 @@ public final class Database {
     public static LocalDateTime parseOpenDateTime(String openDate, String openTime) {
         String d = openDate == null ? "" : openDate.trim();
         String t = openTime == null ? "" : openTime.trim();
-        if (d.isEmpty() && t.isEmpty()) return null;
+        if (d.isEmpty() && t.isEmpty())
+            return null;
         try {
             LocalDate date = d.isEmpty() ? LocalDate.now() : LocalDate.parse(d);
             LocalTime time = t.isEmpty() ? LocalTime.MIDNIGHT : LocalTime.parse(t);
@@ -667,8 +683,7 @@ public final class Database {
             String codeFilter,
             Integer day,
             Integer month,
-            Integer year
-    ) {
+            Integer year) {
         StringBuilder sql = new StringBuilder("""
                 SELECT b.id, b.code, b.account_id, a.serial_no,
                        (a.first_name || ' ' || a.last_name) AS customer_name,
@@ -709,10 +724,12 @@ public final class Database {
 
     /**
      * Returns the set of uppercase seat codes (e.g., {@code "A5"}) already reserved
-     * for {@code movieId} by non-cancelled bookings ({@code QUEUED} or {@code PAID}).
+     * for {@code movieId} by non-cancelled bookings ({@code QUEUED} or
+     * {@code PAID}).
      */
     public static Set<String> getTakenSeats(int movieId) {
-        if (movieId <= 0) return Set.of();
+        if (movieId <= 0)
+            return Set.of();
         try (Connection conn = connect()) {
             return loadTakenSeats(conn, movieId);
         } catch (SQLException e) {
@@ -738,7 +755,8 @@ public final class Database {
         try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, accountId);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) list.add(mapBooking(rs));
+                while (rs.next())
+                    list.add(mapBooking(rs));
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to load account bookings", e);
@@ -761,8 +779,7 @@ public final class Database {
             double total,
             String paymentMethod,
             double paymentFee,
-            String status
-    ) {
+            String status) {
         String cleanSeats = seats == null ? "" : seats.trim();
         String cleanTypes = ticketTypes == null ? "" : ticketTypes.trim();
         String cleanSnacks = snacks == null ? "" : snacks.trim();
@@ -776,7 +793,8 @@ public final class Database {
                 Set<String> blocked = loadBlockedSeats(conn, movieId);
                 for (String part : cleanSeats.split(",")) {
                     String code = part.trim().toUpperCase(Locale.ROOT);
-                    if (code.isEmpty()) continue;
+                    if (code.isEmpty())
+                        continue;
                     if (blocked.contains(code)) {
                         throw new IllegalStateException("Seat " + code + " is blocked by administration.");
                     }
@@ -856,19 +874,28 @@ public final class Database {
     }
 
     private static void parseSeatCodesInto(String raw, Set<String> out) {
-        if (raw == null || raw.isBlank()) return;
+        if (raw == null || raw.isBlank())
+            return;
         for (String part : raw.split(",")) {
             String code = part.trim().toUpperCase(Locale.ROOT);
-            if (!code.isEmpty()) out.add(code);
+            if (!code.isEmpty())
+                out.add(code);
         }
     }
 
     private static final Comparator<String> SEAT_CODE_ORDER = (a, b) -> {
         int rowCmp = Character.compare(a.charAt(0), b.charAt(0));
-        if (rowCmp != 0) return rowCmp;
+        if (rowCmp != 0)
+            return rowCmp;
         int colA = 0, colB = 0;
-        try { colA = Integer.parseInt(a.substring(1)); } catch (NumberFormatException ignored) {}
-        try { colB = Integer.parseInt(b.substring(1)); } catch (NumberFormatException ignored) {}
+        try {
+            colA = Integer.parseInt(a.substring(1));
+        } catch (NumberFormatException ignored) {
+        }
+        try {
+            colB = Integer.parseInt(b.substring(1));
+        } catch (NumberFormatException ignored) {
+        }
         return Integer.compare(colA, colB);
     };
 
@@ -882,7 +909,8 @@ public final class Database {
                     if (dash >= 0 && dash + 1 < c.length()) {
                         try {
                             int num = Integer.parseInt(c.substring(dash + 1));
-                            if (num > max) max = num;
+                            if (num > max)
+                                max = num;
                         } catch (NumberFormatException ignored) {
                             // Ignore non-numeric custom codes
                         }
@@ -939,7 +967,8 @@ public final class Database {
                 try (PreparedStatement lookup = conn.prepareStatement("SELECT movie_id FROM bookings WHERE id = ?")) {
                     lookup.setInt(1, bookingId);
                     try (ResultSet rs = lookup.executeQuery()) {
-                        if (rs.next()) movieId = rs.getInt(1);
+                        if (rs.next())
+                            movieId = rs.getInt(1);
                     }
                 }
                 try (PreparedStatement ps = conn.prepareStatement(
@@ -973,7 +1002,8 @@ public final class Database {
 
         for (Booking b : paid) {
             LocalDate d = parseSoldDate(b.soldAt());
-            if (d == null) continue;
+            if (d == null)
+                continue;
             if (d.equals(now)) {
                 tTickets += b.seatCount();
                 tRev += b.total();
@@ -1000,8 +1030,7 @@ public final class Database {
                 new PeriodStats(tTickets, tRev, tDisc),
                 new PeriodStats(wTickets, wRev, wDisc),
                 new PeriodStats(mTickets, mRev, mDisc),
-                new PeriodStats(yTickets, yRev, yDisc)
-        );
+                new PeriodStats(yTickets, yRev, yDisc));
     }
 
     private static Booking mapBooking(ResultSet rs) throws SQLException {
@@ -1026,22 +1055,27 @@ public final class Database {
                 rs.getString("payment_method"),
                 rs.getDouble("payment_fee"),
                 rs.getString("status"),
-                rs.getString("sold_at")
-        );
+                rs.getString("sold_at"));
     }
 
     private static boolean matchesDateFilter(String soldAt, Integer day, Integer month, Integer year) {
-        if (day == null && month == null && year == null) return true;
+        if (day == null && month == null && year == null)
+            return true;
         LocalDate d = parseSoldDate(soldAt);
-        if (d == null) return false;
-        if (day != null && d.getDayOfMonth() != day) return false;
-        if (month != null && d.getMonthValue() != month) return false;
-        if (year != null && d.getYear() != year) return false;
+        if (d == null)
+            return false;
+        if (day != null && d.getDayOfMonth() != day)
+            return false;
+        if (month != null && d.getMonthValue() != month)
+            return false;
+        if (year != null && d.getYear() != year)
+            return false;
         return true;
     }
 
     private static LocalDate parseSoldDate(String soldAt) {
-        if (soldAt == null || soldAt.length() < 10) return null;
+        if (soldAt == null || soldAt.length() < 10)
+            return null;
         try {
             return LocalDate.parse(soldAt.substring(0, 10));
         } catch (RuntimeException e) {
@@ -1062,9 +1096,11 @@ public final class Database {
     }
 
     private static boolean verifyPassword(char[] password, String stored) {
-        if (stored == null) return false;
+        if (stored == null)
+            return false;
         int sep = stored.indexOf(':');
-        if (sep <= 0) return false;
+        if (sep <= 0)
+            return false;
         try {
             Base64.Decoder dec = Base64.getDecoder();
             byte[] salt = dec.decode(stored.substring(0, sep));
