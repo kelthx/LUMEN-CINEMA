@@ -3,8 +3,10 @@ package screens.admin;
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
+import db.MovieCatalog;
 import model.Account;
 import model.Booking;
+import model.CatalogMovie;
 import model.Movie;
 import utils.Posters;
 import utils.Pricing;
@@ -33,7 +35,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Admin Panel: Queued, Schedule, Sales, Users. Requires FlatLaf
+ * Admin Panel: Movies, Queued, Schedule, Sales, Users. Requires FlatLaf
  * (com.formdev:flatlaf) and Java 17+.
  */
 public class AdminPanel extends JFrame {
@@ -52,10 +54,12 @@ public class AdminPanel extends JFrame {
 
     // ---- Session & table backing data ---------------------------------------
     private final Account currentAdmin;
+    private List<CatalogMovie> catalogMovies = List.of();
     private List<Movie> queuedMovies = List.of();
     private List<Movie> scheduleMovies = List.of();
 
     // ---- Table models -------------------------------------------------------
+    private final DefaultTableModel catalogModel = model("Movie", "Description", "Poster", "Schedules");
     private final DefaultTableModel queuedModel = model("Movie", "Status", "Show Date", "Show Time",
             "Open At", "Hall", "Format", "Price", "Blocked Seats");
     private final DefaultTableModel scheduleModel = model("Movie", "Status", "Date", "Time", "Hall", "Format", "Price",
@@ -64,13 +68,14 @@ public class AdminPanel extends JFrame {
             "Discount", "Total", "Payment", "Payment Fee", "Sold At");
     private final DefaultTableModel usersModel = model("Serial No.", "First Name", "Last Name", "Email / Username");
 
+    private JTable catalogTable;
     private JTable queuedTable;
     private JTable scheduleTable;
 
     // ---- Filters & dynamic labels -------------------------------------------
     private final JTextField userSearch = Theme.padded(new JTextField(24));
     private final JLabel usersFooter = Theme.muted("0 accounts \u00B7 0 admins \u00B7 0 users");
-    private final JLabel queuedFooter = Theme.muted("0 movies");
+    private final JLabel queuedFooter = Theme.muted("0 schedules");
 
     private final JTextField salesCode = Theme.padded(new JTextField(10));
     private final JComboBox<String> dayBox = new JComboBox<>(days());
@@ -100,6 +105,7 @@ public class AdminPanel extends JFrame {
         this.currentAdmin = currentAdmin;
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
+        content.add(catalogPage(), "Movies");
         content.add(queuedPage(), "Queued");
         content.add(schedulePage(), "Schedule");
         content.add(salesPage(), "Sales");
@@ -136,7 +142,7 @@ public class AdminPanel extends JFrame {
 
         var nav = new JPanel(new GridLayout(0, 1, 0, 6));
         nav.setOpaque(false);
-        for (var label : List.of("Queued", "Schedule", "Sales", "Users"))
+        for (var label : List.of("Movies", "Queued", "Schedule", "Sales", "Users"))
             nav.add(navButton(label));
 
         var top = new JPanel(new BorderLayout(0, 28));
@@ -183,6 +189,7 @@ public class AdminPanel extends JFrame {
                     : "margin: 10,16,10,16");
         }
         switch (card) {
+            case "Movies" -> refreshCatalog();
             case "Queued" -> refreshQueued();
             case "Schedule" -> refreshSchedule();
             case "Sales" -> refreshSales();
@@ -194,19 +201,42 @@ public class AdminPanel extends JFrame {
 
     // ======================= Pages =========================================
 
+    private JPanel catalogPage() {
+        catalogTable = createTable(catalogModel);
+        catalogTable.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2 && catalogTable.getSelectedRow() >= 0) {
+                    onEditMovie();
+                }
+            }
+        });
+
+        var register = Theme.primary("+ Register Movie");
+        register.addActionListener(e -> showMovieDialog(null));
+        var edit = Theme.padded(new JButton("Edit Movie"));
+        edit.addActionListener(e -> onEditMovie());
+        var delete = Theme.padded(new JButton("Delete Movie"));
+        delete.addActionListener(e -> onDeleteMovie());
+        var refresh = Theme.padded(new JButton("Refresh"));
+        refresh.addActionListener(e -> refreshCatalog());
+
+        return page("Movies", null, wrapTable(catalogTable), row(10, register, edit, delete, refresh));
+    }
+
     private JPanel queuedPage() {
         queuedTable = createTable(queuedModel);
         queuedTable.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2 && queuedTable.getSelectedRow() >= 0) {
-                    onEditMovie();
+                    onEditSchedule();
                 }
             }
         });
 
-        var edit = Theme.primary("Edit Movie");
-        edit.addActionListener(e -> onEditMovie());
+        var edit = Theme.primary("Edit Schedule");
+        edit.addActionListener(e -> onEditSchedule());
         var refresh = Theme.padded(new JButton("Refresh"));
         refresh.addActionListener(e -> refreshQueued());
 
@@ -219,10 +249,10 @@ public class AdminPanel extends JFrame {
     private JPanel schedulePage() {
         scheduleTable = createTable(scheduleModel);
 
-        var add = Theme.primary("+ Add Movie");
-        add.addActionListener(e -> onAddShowtime());
-        var delete = Theme.padded(new JButton("Delete"));
-        delete.addActionListener(e -> onDeleteMovie());
+        var add = Theme.primary("+ Add Schedule");
+        add.addActionListener(e -> showScheduleDialog(null));
+        var delete = Theme.padded(new JButton("Delete Schedule"));
+        delete.addActionListener(e -> onDeleteSchedule());
         var refresh = Theme.padded(new JButton("Refresh"));
         refresh.addActionListener(e -> refreshSchedule());
 
@@ -324,10 +354,25 @@ public class AdminPanel extends JFrame {
     // ======================= Database Refreshers ===========================
 
     private void refreshAll() {
+        refreshCatalog();
         refreshQueued();
         refreshSchedule();
         refreshSales();
         refreshUsers();
+    }
+
+    private void refreshCatalog() {
+        catalogMovies = MovieCatalog.getAll();
+        catalogModel.setRowCount(0);
+        for (CatalogMovie m : catalogMovies) {
+            String poster = m.posterPath().isBlank() ? "\u2014" : new File(m.posterPath()).getName();
+            catalogModel.addRow(new Object[] {
+                    m.title(),
+                    m.description(),
+                    poster,
+                    m.scheduleCount()
+            });
+        }
     }
 
     private void refreshQueued() {
@@ -372,7 +417,7 @@ public class AdminPanel extends JFrame {
         }
 
         queuedFooter.setText(String.format("%d %s \u00B7 %d queued / coming soon \u00B7 %d live",
-                queuedMovies.size(), queuedMovies.size() == 1 ? "movie" : "movies",
+                queuedMovies.size(), queuedMovies.size() == 1 ? "schedule" : "schedules",
                 comingSoonOrScheduled, liveCount));
     }
 
@@ -472,12 +517,8 @@ public class AdminPanel extends JFrame {
 
     // ======================= Dialogs & actions =============================
 
-    private void onAddShowtime() {
-        showMovieDialog(null);
-    }
-
     private void onEditMovie() {
-        Movie selected = selectedQueuedMovie();
+        CatalogMovie selected = selectedRow(catalogTable, catalogMovies);
         if (selected == null) {
             JOptionPane.showMessageDialog(this, "Select a movie row first.", "Edit Movie",
                     JOptionPane.INFORMATION_MESSAGE);
@@ -487,7 +528,7 @@ public class AdminPanel extends JFrame {
     }
 
     private void onDeleteMovie() {
-        Movie selected = selectedScheduleMovie();
+        CatalogMovie selected = selectedRow(catalogTable, catalogMovies);
         if (selected == null) {
             JOptionPane.showMessageDialog(this, "Select a movie row first.", "Delete Movie",
                     JOptionPane.INFORMATION_MESSAGE);
@@ -495,34 +536,60 @@ public class AdminPanel extends JFrame {
         }
         int confirm = JOptionPane.showConfirmDialog(
                 this,
-                "Delete \"" + selected.title() + "\" from the schedule?",
+                "Delete \"" + selected.title() + "\" from the system?",
+                "Confirm Delete",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE);
+        if (confirm != JOptionPane.YES_OPTION) return;
+
+        if (!MovieCatalog.delete(selected.id())) {
+            JOptionPane.showMessageDialog(this, "This movie still has schedules. Delete those first.",
+                    "Delete Movie", JOptionPane.WARNING_MESSAGE);
+        }
+        refreshCatalog();
+    }
+
+    private void onEditSchedule() {
+        Movie selected = selectedRow(queuedTable, queuedMovies);
+        if (selected == null) {
+            JOptionPane.showMessageDialog(this, "Select a schedule row first.", "Edit Schedule",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        showScheduleDialog(selected);
+    }
+
+    private void onDeleteSchedule() {
+        Movie selected = selectedRow(scheduleTable, scheduleMovies);
+        if (selected == null) {
+            JOptionPane.showMessageDialog(this, "Select a schedule row first.", "Delete Schedule",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        int confirm = JOptionPane.showConfirmDialog(
+                this,
+                "Delete this schedule of \"" + selected.title() + "\"?\nIts bookings will also be removed.",
                 "Confirm Delete",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);
         if (confirm == JOptionPane.YES_OPTION) {
             Database.deleteMovie(selected.id());
+            refreshCatalog();
             refreshQueued();
             refreshSchedule();
         }
     }
 
-    private Movie selectedQueuedMovie() {
-        int viewRow = queuedTable.getSelectedRow();
+    private static <T> T selectedRow(JTable table, List<T> items) {
+        int viewRow = table.getSelectedRow();
         if (viewRow < 0)
             return null;
-        int modelRow = queuedTable.convertRowIndexToModel(viewRow);
-        return (modelRow >= 0 && modelRow < queuedMovies.size()) ? queuedMovies.get(modelRow) : null;
+        int modelRow = table.convertRowIndexToModel(viewRow);
+        return (modelRow >= 0 && modelRow < items.size()) ? items.get(modelRow) : null;
     }
 
-    private Movie selectedScheduleMovie() {
-        int viewRow = scheduleTable.getSelectedRow();
-        if (viewRow < 0)
-            return null;
-        int modelRow = scheduleTable.convertRowIndexToModel(viewRow);
-        return (modelRow >= 0 && modelRow < scheduleMovies.size()) ? scheduleMovies.get(modelRow) : null;
-    }
-
-    private void showMovieDialog(Movie existing) {
+    /** Register or edit a movie: poster, title and description only. */
+    private void showMovieDialog(CatalogMovie existing) {
         boolean editing = existing != null;
         final File[] posterFile = {
                 (editing && !existing.posterPath().isBlank()) ? new File(existing.posterPath()) : null
@@ -538,9 +605,7 @@ public class AdminPanel extends JFrame {
         posterThumb.setHorizontalAlignment(SwingConstants.CENTER);
         posterThumb.setPreferredSize(new Dimension(340, 28));
 
-        var posterBtn = new JButton("Choose Poster\u2026");
-        posterBtn.putClientProperty(FlatClientProperties.STYLE,
-                "margin: " + Theme.FIELD_PAD + ",12," + Theme.FIELD_PAD + ",12");
+        var posterBtn = Theme.padded(new JButton("Choose Poster\u2026"));
         posterBtn.addActionListener(e -> {
             File initialDir = Posters.DIR.toFile();
             if (!initialDir.exists()) initialDir.mkdirs();
@@ -571,6 +636,76 @@ public class AdminPanel extends JFrame {
         descScroll.setBorder(BorderFactory.createLineBorder(
                 UIManager.getColor("Component.borderColor")));
         descScroll.putClientProperty(FlatClientProperties.STYLE, "arc: " + Theme.ARC);
+
+        if (editing) {
+            movieTitle.setText(existing.title());
+            description.setText(existing.description());
+        }
+
+        // ---- Layout ---
+        var form = new JPanel(new GridBagLayout());
+        var g = new GridBagConstraints();
+        g.gridx = 0;
+        g.weightx = 1;
+        g.fill = GridBagConstraints.HORIZONTAL;
+        g.anchor = GridBagConstraints.WEST;
+
+        addRow(form, g, Theme.muted("Poster"), 0);
+        addRow(form, g, posterBtn, 6);
+        addRow(form, g, posterThumb, 4);
+        addRow(form, g, Theme.muted("Movie Title"), 12);
+        addRow(form, g, movieTitle, 6);
+        addRow(form, g, Theme.muted("Description"), 12);
+        addRow(form, g, descScroll, 6);
+        form.setPreferredSize(new Dimension(400, form.getPreferredSize().height));
+
+        String dialogTitle = editing ? "Edit Movie" : "Register Movie";
+        String submitLabel = editing ? "Save Changes" : "Register Movie";
+
+        while (true) {
+            int choice = JOptionPane.showOptionDialog(this, form, dialogTitle,
+                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE, null,
+                    new String[]{submitLabel, "Cancel"}, submitLabel);
+            if (choice != 0) return;
+
+            String titleText = movieTitle.getText().trim();
+            if (titleText.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Movie title is required.", dialogTitle,
+                        JOptionPane.WARNING_MESSAGE);
+                continue;
+            }
+            if (MovieCatalog.titleExists(titleText, editing ? existing.id() : 0)) {
+                JOptionPane.showMessageDialog(this, "A movie with this title is already registered.",
+                        dialogTitle, JOptionPane.WARNING_MESSAGE);
+                continue;
+            }
+
+            String posterPath = Posters.store(posterFile[0]);
+            if (editing) {
+                MovieCatalog.update(existing.id(), titleText, description.getText(), posterPath);
+            } else {
+                MovieCatalog.register(titleText, description.getText(), posterPath);
+            }
+            refreshCatalog();
+            refreshQueued();
+            refreshSchedule();
+            return;
+        }
+    }
+
+    /** Add or edit a schedule for an already registered movie. */
+    private void showScheduleDialog(Movie existing) {
+        boolean editing = existing != null;
+        String dialogTitle = editing ? "Edit Schedule" : "Add Schedule";
+
+        List<CatalogMovie> registered = MovieCatalog.getAll();
+        if (registered.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Register a movie first in the Movies page.",
+                    dialogTitle, JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
+        var movieBox = new JComboBox<>(registered.toArray(new CatalogMovie[0]));
 
         var format = new JComboBox<>(FORMATS);
         var hall = new JComboBox<>(HALLS_REGULAR);
@@ -617,8 +752,12 @@ public class AdminPanel extends JFrame {
         };
 
         if (editing) {
-            movieTitle.setText(existing.title());
-            description.setText(existing.description());
+            int catalogId = MovieCatalog.idForSchedule(existing.id());
+            for (CatalogMovie m : registered) {
+                if (m.id() == catalogId) movieBox.setSelectedItem(m);
+            }
+            // Customers already booked this movie, so it cannot be swapped
+            movieBox.setEnabled(takenSeats.isEmpty());
             format.setSelectedItem(existing.format());
             hall.setSelectedItem(existing.hall());
             date.setText(existing.showDate());
@@ -639,15 +778,8 @@ public class AdminPanel extends JFrame {
         g.fill = GridBagConstraints.HORIZONTAL;
         g.anchor = GridBagConstraints.WEST;
 
-        addRow(form, g, Theme.muted("Poster"), 0);
-        addRow(form, g, posterBtn, 6);
-        addRow(form, g, posterThumb, 4);
-
-        addRow(form, g, Theme.muted("Movie Title"), 12);
-        addRow(form, g, movieTitle, 6);
-
-        addRow(form, g, Theme.muted("Description"), 12);
-        addRow(form, g, descScroll, 6);
+        addRow(form, g, Theme.muted("Movie"), 0);
+        addRow(form, g, movieBox, 6);
 
         addRow(form, g, pair(Theme.muted("Format"), Theme.muted("Hall")), 12);
         addRow(form, g, pair(format, hall), 6);
@@ -667,11 +799,9 @@ public class AdminPanel extends JFrame {
         if (editing) {
             var manageSeatsBtn = Theme.padded(new JButton("Manage Seats\u2026"));
             manageSeatsBtn.addActionListener(e -> {
-                String currentTitle = movieTitle.getText().trim().isEmpty()
-                        ? existing.title() : movieTitle.getText().trim();
                 showManageSeatsDialog(
                         SwingUtilities.getWindowAncestor(form),
-                        currentTitle,
+                        String.valueOf(movieBox.getSelectedItem()),
                         (String) format.getSelectedItem(),
                         (String) hall.getSelectedItem(),
                         takenSeats,
@@ -691,21 +821,13 @@ public class AdminPanel extends JFrame {
         formScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         formScroll.setPreferredSize(new Dimension(420, Math.min(form.getPreferredSize().height + 6, 560)));
 
-        String dialogTitle = editing ? "Edit Movie" : "Add Movie";
-        String submitLabel = editing ? "Save Changes" : "Add Movie";
+        String submitLabel = editing ? "Save Changes" : "Add Schedule";
 
         while (true) {
             int choice = JOptionPane.showOptionDialog(this, formScroll, dialogTitle,
                     JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE, null,
                     new String[]{submitLabel, "Cancel"}, submitLabel);
             if (choice != 0) return;
-
-            String titleText = movieTitle.getText().trim();
-            if (titleText.isEmpty()) {
-                JOptionPane.showMessageDialog(this, "Movie title is required.", dialogTitle,
-                        JOptionPane.WARNING_MESSAGE);
-                continue;
-            }
 
             String dateText = date.getText().trim();
             String timeText = time.getText().trim();
@@ -787,20 +909,24 @@ public class AdminPanel extends JFrame {
                 continue;
             }
 
-            String posterPath = Posters.store(posterFile[0]);
+            CatalogMovie chosen = (CatalogMovie) movieBox.getSelectedItem();
             String selectedFormat = (String) format.getSelectedItem();
             String selectedHall = (String) hall.getSelectedItem();
 
+            int scheduleId;
             if (editing) {
-                Database.updateMovie(existing.id(), titleText, description.getText(), posterPath,
+                scheduleId = existing.id();
+                Database.updateMovie(scheduleId, chosen.title(), chosen.description(), chosen.posterPath(),
                         selectedFormat, selectedHall, dateText, normalizedTime, parsedPrice, isComingSoon,
                         normalizedOpenDate, normalizedOpenTime);
-                Database.updateBlockedSeats(existing.id(), stagedBlockedSeats);
+                Database.updateBlockedSeats(scheduleId, stagedBlockedSeats);
             } else {
-                Database.addMovie(titleText, description.getText(), posterPath,
+                scheduleId = Database.addMovie(chosen.title(), chosen.description(), chosen.posterPath(),
                         selectedFormat, selectedHall, dateText, normalizedTime, parsedPrice, isComingSoon,
-                        normalizedOpenDate, normalizedOpenTime);
+                        normalizedOpenDate, normalizedOpenTime).id();
             }
+            MovieCatalog.linkSchedule(scheduleId, chosen.id());
+            refreshCatalog();
             refreshQueued();
             refreshSchedule();
             return;
