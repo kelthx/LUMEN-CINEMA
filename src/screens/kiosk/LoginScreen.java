@@ -3,6 +3,7 @@ package screens.kiosk;
 import com.formdev.flatlaf.FlatClientProperties;
 import db.Database;
 import model.Account;
+import utils.CapsLockHint;
 import utils.Theme;
 
 import javax.swing.*;
@@ -31,7 +32,6 @@ public class LoginScreen extends JFrame {
             email.setText(prefillEmail);
         }
         password.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Enter your password");
-        password.putClientProperty("JPasswordField.showRevealButton", true);
         error.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ERROR);
 
         Theme.padded(logIn);
@@ -61,7 +61,8 @@ public class LoginScreen extends JFrame {
         addRow(card, g, email, 6);
         addRow(card, g, Theme.muted("Password"), 16);
         addRow(card, g, password, 6);
-        addRow(card, g, error, 12);
+        addRow(card, g, new CapsLockHint(password), 4);
+        addRow(card, g, error, 4);
         addRow(card, g, logIn, 10);
         addRow(card, g, createAccount, 10);
 

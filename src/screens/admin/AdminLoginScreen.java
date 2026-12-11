@@ -3,6 +3,7 @@ package screens.admin;
 import com.formdev.flatlaf.FlatClientProperties;
 import db.Database;
 import model.Account;
+import utils.CapsLockHint;
 import utils.Theme;
 
 import javax.swing.*;
@@ -26,7 +27,6 @@ public class AdminLoginScreen extends JFrame {
 
         username.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Enter your username");
         password.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Enter your password");
-        password.putClientProperty("JPasswordField.showRevealButton", true);
         error.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ERROR);
 
         Theme.padded(logIn);
@@ -57,7 +57,8 @@ public class AdminLoginScreen extends JFrame {
         addRow(card, g, username, 6);
         addRow(card, g, Theme.muted("Password"), 16);
         addRow(card, g, password, 6);
-        addRow(card, g, error, 12);
+        addRow(card, g, new CapsLockHint(password), 4);
+        addRow(card, g, error, 4);
         addRow(card, g, logIn, 10);
 
         card.setPreferredSize(new Dimension(340, card.getPreferredSize().height));

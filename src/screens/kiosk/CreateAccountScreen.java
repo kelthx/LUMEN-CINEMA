@@ -3,6 +3,7 @@ package screens.kiosk;
 import com.formdev.flatlaf.FlatClientProperties;
 import db.Database;
 import model.Account;
+import utils.CapsLockHint;
 import utils.Theme;
 
 import javax.swing.*;
@@ -30,8 +31,6 @@ public class CreateAccountScreen extends JFrame {
         email.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "you@example.com");
         password.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "At least 8 characters");
         confirm.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Re-enter your password");
-        password.putClientProperty("JPasswordField.showRevealButton", true);
-        confirm.putClientProperty("JPasswordField.showRevealButton", true);
         error.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ERROR);
 
         Theme.padded(create);
@@ -62,9 +61,11 @@ public class CreateAccountScreen extends JFrame {
         addRow(card, g, email, 6);
         addRow(card, g, Theme.muted("Password"), 14);
         addRow(card, g, password, 6);
-        addRow(card, g, Theme.muted("Confirm password"), 14);
+        addRow(card, g, new CapsLockHint(password), 4);
+        addRow(card, g, Theme.muted("Confirm password"), 4);
         addRow(card, g, confirm, 6);
-        addRow(card, g, error, 12);
+        addRow(card, g, new CapsLockHint(confirm), 4);
+        addRow(card, g, error, 4);
         addRow(card, g, create, 8);
         addRow(card, g, back, 10);
 

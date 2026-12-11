@@ -38,6 +38,10 @@ public final class Theme {
         UIManager.put("Button.arc", ARC);
         UIManager.put("TextComponent.arc", ARC);
         UIManager.put("Component.focusWidth", 1);
+        // Show/hide password button inside every password field
+        UIManager.put("PasswordField.showRevealButton", true);
+        // Built-in icon is replaced by the CapsLockHint text below the field
+        UIManager.put("PasswordField.showCapsLock", false);
     }
 
     public static JLabel title(String text) {

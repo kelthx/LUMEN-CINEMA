@@ -1,542 +1,508 @@
-FILE: screens\kiosk\MovieSelectionScreen.java
+FILE: utils\CapsLockHint.java
 CONTENT:
-package screens.kiosk;
+package utils;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+
+/**
+ * Windows login style warning: shows "Caps Lock is on" below a password field
+ * while that field has focus and Caps Lock is active.
+ *
+ * The label keeps its height while hidden, so the layout does not shift.
+ */
+public class CapsLockHint extends JLabel {
+
+    private static final String MESSAGE = "Caps Lock is on";
+    private static final String BLANK = " ";
+
+    public CapsLockHint(JPasswordField field) {
+        super(BLANK);
+        setHorizontalAlignment(SwingConstants.CENTER);
+
+        field.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent e) {
+                update(true);
+            }
+
+            @Override
+            public void focusLost(FocusEvent e) {
+                update(false);
+            }
+        });
+
+        field.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                update(true);
+            }
+
+            @Override
+            public void keyReleased(KeyEvent e) {
+                update(true);
+            }
+        });
+    }
+
+    private void update(boolean focused) {
+        setText(focused && isCapsLockOn() ? MESSAGE : BLANK);
+    }
+
+    private static boolean isCapsLockOn() {
+        try {
+            return Toolkit.getDefaultToolkit().getLockingKeyState(KeyEvent.VK_CAPS_LOCK);
+        } catch (UnsupportedOperationException e) {
+            return false;
+        }
+    }
+}
+END
+
+FILE: utils\Theme.java
+CONTENT:
+package utils;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.ui.FlatLineBorder;
+import com.formdev.flatlaf.FlatDarkLaf;
+import com.formdev.flatlaf.FlatLaf;
+
+import javax.swing.*;
+import java.util.Map;
+
+/**
+ * Shared look for every screen. Change a value here and the whole app follows.
+ */
+public final class Theme {
+
+    public static final String ACCENT = "#FF9000"; // accent highlight
+    public static final String BACKGROUND = "#000000"; // dark mode background (FlatDarkLaf default: #3C3F41)
+
+    public static final String TEXT = "#FFFFFF"; // primary text (FlatDarkLaf default)
+    public static final String TEXT_MUTED = "#A3A3A3"; // secondary / muted text (FlatDarkLaf default)
+
+    public static final int ARC = 12; // corner radius
+    public static final int FIELD_PAD = 10; // vertical padding in inputs/buttons
+
+    public static final String ERROR = "#F87171"; // red
+    public static final String SUCCESS = "#4ADE80"; // green
+
+    private Theme() {
+    }
+
+    public static void install() {
+        FlatLaf.setGlobalExtraDefaults(Map.of(
+                "@accentColor", ACCENT,
+                "@background", BACKGROUND,
+                "@foreground", TEXT,
+                "@disabledForeground", TEXT_MUTED));
+        FlatDarkLaf.setup();
+        UIManager.put("Component.arc", ARC);
+        UIManager.put("Button.arc", ARC);
+        UIManager.put("TextComponent.arc", ARC);
+        UIManager.put("Component.focusWidth", 1);
+        // Show/hide password button inside every password field
+        UIManager.put("PasswordField.showRevealButton", true);
+        // Built-in icon is replaced by the CapsLockHint text below the field
+        UIManager.put("PasswordField.showCapsLock", false);
+    }
+
+    public static JLabel title(String text) {
+        var l = new JLabel(text);
+        l.putClientProperty(FlatClientProperties.STYLE, "font: bold +10");
+        return l;
+    }
+
+    public static JLabel muted(String text) {
+        var l = new JLabel(text);
+        l.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground");
+        return l;
+    }
+
+    public static <T extends JComponent> T padded(T c) {
+        c.putClientProperty(FlatClientProperties.STYLE, "margin: " + FIELD_PAD + ",12," + FIELD_PAD + ",12");
+        return c;
+    }
+
+    public static JButton primary(String text) {
+        var b = new JButton(text);
+        b.putClientProperty(FlatClientProperties.STYLE,
+                "background: " + ACCENT + "; foreground: #FFFFFF; margin: " + FIELD_PAD + ",16," + FIELD_PAD + ",16");
+        return b;
+    }
+
+    public static void fullscreen(JFrame frame) {
+        frame.setExtendedState(frame.getExtendedState() | JFrame.MAXIMIZED_BOTH);
+    }
+}
+END
+
+FILE: screens\admin\AdminLoginScreen.java
+CONTENT:
+package screens.admin;
+
+import com.formdev.flatlaf.FlatClientProperties;
 import db.Database;
 import model.Account;
-import model.Movie;
-import utils.Posters;
-import utils.Pricing;
+import utils.CapsLockHint;
 import utils.Theme;
 
 import javax.swing.*;
-import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.util.List;
-import java.util.Objects;
+import java.util.Arrays;
 
 /**
- * Movie Selection screen — shown after "Buy Tickets" on HomeScreen.
- * Loads movies from SQLite and splits them across two tabs: "Now Showing"
- * (movies with a show date) and "Coming Soon" (movies without one). Each movie
- * card has a 2:3 aspect-ratio poster. An empty tab shows its own message.
- *
- * A movie with a show date whose ticket sales have not opened yet stays under
- * "Now Showing" with its button disabled until the open time.
- *
- * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
+ * Admin Login screen (separate launcher). Requires FlatLaf
+ * (com.formdev:flatlaf) and Java 17+.
  */
-public class MovieSelectionScreen extends JFrame {
+public class AdminLoginScreen extends JFrame {
 
-    private static final int POSTER_W = 160; // exact 2:3 aspect ratio (160 x 240)
-    private static final int POSTER_H = 240;
-    private static final int CARD_W = POSTER_W + 32; // 16px horizontal padding each side
+    private final JTextField username = Theme.padded(new JTextField());
+    private final JPasswordField password = Theme.padded(new JPasswordField());
+    private final JLabel error = new JLabel(" ");
+    private final JButton logIn = new JButton("Log In");
 
-    private static final String VIEW_EMPTY = "empty";
-    private static final String VIEW_GRID = "grid";
-
-    private final Account currentUser;
-    private final CardLayout viewLayout = new CardLayout();
-    private final JPanel viewPanel = new JPanel(viewLayout);
-    private final JPanel movieGrid = new ScrollableWrapPanel(FlowLayout.CENTER, 16, 16);
-    private final JScrollPane gridScroll = new JScrollPane(movieGrid);
-    private final JLabel subtitleLabel = Theme.muted("Select a movie to book tickets");
-    private final JLabel emptyHeading = Theme.muted("No Movies Screening");
-    private final JLabel emptyHint = Theme.muted("Check back later or ask the staff.");
-    private final TabButton nowShowingTab = new TabButton("Now Showing");
-    private final TabButton comingSoonTab = new TabButton("Coming Soon");
-    private final javax.swing.Timer releasePollTimer;
-
-    private List<Movie> allMovies = List.of();
-    private boolean comingSoonSelected = false;
-    private String lastRenderedKey = "";
-
-    public MovieSelectionScreen() {
-        this(Database.getDefaultAccountByRole(Database.ROLE_USER));
-    }
-
-    public MovieSelectionScreen(Account currentUser) {
-        super("Lumen Cinema \u2014 Movies");
-        this.currentUser = currentUser;
+    public AdminLoginScreen() {
+        super("Lumen Cinema Admin");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
+
+        username.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Enter your username");
+        password.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Enter your password");
+        error.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ERROR);
+
+        Theme.padded(logIn);
+        logIn.addActionListener(e -> onLogIn());
+        getRootPane().setDefaultButton(logIn);
+
         setContentPane(buildRoot());
-        setSize(960, 680);
-        setMinimumSize(new Dimension(640, 500));
+        setSize(440, 540);
         setLocationRelativeTo(null);
         Theme.fullscreen(this);
-        refreshFromDb();
-
-        this.releasePollTimer = new javax.swing.Timer(5000, e -> refreshIfChanged());
-        this.releasePollTimer.setRepeats(true);
-        this.releasePollTimer.start();
     }
-
-    @Override
-    public void dispose() {
-        if (releasePollTimer != null) releasePollTimer.stop();
-        super.dispose();
-    }
-
-    // =========================================================================
-    // Root layout
-    // =========================================================================
 
     private JPanel buildRoot() {
-        var root = new JPanel(new BorderLayout());
-        root.add(buildTopBar(), BorderLayout.NORTH);
+        var card = new JPanel(new GridBagLayout());
+        var g = new GridBagConstraints();
+        g.gridx = 0;
+        g.weightx = 1;
+        g.fill = GridBagConstraints.HORIZONTAL;
+        g.anchor = GridBagConstraints.WEST;
 
-        // ---- Empty state ------------------------------------------------
-        var emptyIcon = new JLabel("\uD83C\uDFAC"); // 🎬
-        emptyIcon.putClientProperty(FlatClientProperties.STYLE, "font: bold +24");
-        emptyIcon.setHorizontalAlignment(SwingConstants.CENTER);
+        var brand = new JLabel("LUMEN CINEMA \u00B7 ADMIN");
+        brand.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ACCENT + "; font: bold");
 
-        emptyHeading.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: $Label.disabledForeground; font: bold +4");
-        emptyHeading.setHorizontalAlignment(SwingConstants.CENTER);
-        emptyHint.setHorizontalAlignment(SwingConstants.CENTER);
+        addRow(card, g, brand, 0);
+        addRow(card, g, Theme.title("Admin sign in"), 8);
+        addRow(card, g, Theme.muted("Authorized staff only"), 4);
+        addRow(card, g, Theme.muted("Username"), 28);
+        addRow(card, g, username, 6);
+        addRow(card, g, Theme.muted("Password"), 16);
+        addRow(card, g, password, 6);
+        addRow(card, g, new CapsLockHint(password), 4);
+        addRow(card, g, error, 4);
+        addRow(card, g, logIn, 10);
 
-        var emptyPanel = new JPanel(new GridBagLayout());
-        var gc = new GridBagConstraints();
-        gc.gridx = 0;
-        gc.gridy = GridBagConstraints.RELATIVE;
-        gc.insets = new Insets(6, 0, 6, 0);
-        emptyPanel.add(emptyIcon, gc);
-        emptyPanel.add(emptyHeading, gc);
-        emptyPanel.add(emptyHint, gc);
+        card.setPreferredSize(new Dimension(340, card.getPreferredSize().height));
 
-        // ---- Movie grid (wraps on resize) --------------------------------
-        movieGrid.setBorder(new EmptyBorder(16, 24, 24, 24));
-        gridScroll.setBorder(null);
-        gridScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        gridScroll.getVerticalScrollBar().setUnitIncrement(16);
-
-        viewPanel.add(emptyPanel, VIEW_EMPTY);
-        viewPanel.add(gridScroll, VIEW_GRID);
-        viewLayout.show(viewPanel, VIEW_EMPTY);
-
-        var content = new JPanel(new BorderLayout());
-        content.add(buildTabBar(), BorderLayout.NORTH);
-        content.add(viewPanel, BorderLayout.CENTER);
-
-        root.add(content, BorderLayout.CENTER);
+        var root = new JPanel(new GridBagLayout());
+        root.add(card);
         return root;
     }
 
-    private JPanel buildTopBar() {
-        var bar = new JPanel(new BorderLayout(16, 0));
-        bar.setBorder(new EmptyBorder(16, 24, 16, 24));
-
-        var brand = new JLabel("LUMEN CINEMA");
-        brand.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: " + Theme.ACCENT + "; font: bold");
-
-        var left = new JPanel();
-        left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
-        left.setOpaque(false);
-        brand.setAlignmentX(Component.LEFT_ALIGNMENT);
-        var heading = Theme.title("Movies");
-        heading.setAlignmentX(Component.LEFT_ALIGNMENT);
-        subtitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        left.add(brand);
-        left.add(Box.createVerticalStrut(2));
-        left.add(heading);
-        left.add(Box.createVerticalStrut(2));
-        left.add(subtitleLabel);
-
-        var refresh = Theme.padded(new JButton("Refresh"));
-        refresh.addActionListener(e -> refreshFromDb());
-
-        var back = new JButton("\u2190 Back");
-        back.putClientProperty(FlatClientProperties.BUTTON_TYPE, "borderless");
-        back.addActionListener(e -> onBack());
-
-        var actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        actions.setOpaque(false);
-        actions.add(refresh);
-        actions.add(back);
-
-        bar.add(left, BorderLayout.WEST);
-        bar.add(actions, BorderLayout.EAST);
-
-        var wrapper = new JPanel(new BorderLayout());
-        wrapper.add(bar, BorderLayout.CENTER);
-        wrapper.add(new JSeparator(), BorderLayout.SOUTH);
-        return wrapper;
+    private static void addRow(JPanel p, GridBagConstraints g, JComponent c, int topGap) {
+        g.insets = new Insets(topGap, 0, 0, 0);
+        p.add(c, g);
     }
 
-    private JPanel buildTabBar() {
-        nowShowingTab.addActionListener(e -> selectTab(false));
-        comingSoonTab.addActionListener(e -> selectTab(true));
-
-        var tabs = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
-        tabs.setBorder(new EmptyBorder(12, 0, 0, 0));
-        tabs.add(nowShowingTab);
-        tabs.add(comingSoonTab);
-        return tabs;
-    }
-
-    // =========================================================================
-    // Database loading
-    // =========================================================================
-
-    public void refreshFromDb() {
-        loadMovies(Database.getAllMovies());
-    }
-
-    private void refreshIfChanged() {
-        List<Movie> movies = Database.getAllMovies();
-        String key = computeRenderKey(movies);
-        if (!Objects.equals(key, lastRenderedKey)) {
-            loadMovies(movies);
-        }
-    }
-
-    private static String computeRenderKey(List<Movie> movies) {
-        if (movies == null || movies.isEmpty()) return "";
-        var sb = new StringBuilder();
-        for (Movie m : movies) {
-            sb.append(m.hashCode()).append(':').append(Database.isMovieComingSoon(m)).append('|');
-        }
-        return sb.toString();
-    }
-
-    public void loadMovies(List<Movie> movies) {
-        lastRenderedKey = computeRenderKey(movies);
-        allMovies = movies == null ? List.of() : List.copyOf(movies);
-        renderSelectedTab();
-    }
-
-    // =========================================================================
-    // Tabs
-    // =========================================================================
-
-    private void selectTab(boolean comingSoon) {
-        if (comingSoonSelected == comingSoon) return;
-        comingSoonSelected = comingSoon;
-        renderSelectedTab();
-        gridScroll.getVerticalScrollBar().setValue(0);
-    }
-
-    private void renderSelectedTab() {
-        nowShowingTab.setActive(!comingSoonSelected);
-        comingSoonTab.setActive(comingSoonSelected);
-
-        List<Movie> visible = allMovies.stream()
-                .filter(m -> hasShowDate(m) != comingSoonSelected)
-                .toList();
-        movieGrid.removeAll();
-
-        int count = visible.size();
-        String noun = count == 1 ? " movie" : " movies";
-        subtitleLabel.setText(count + noun + (comingSoonSelected ? " coming soon" : " now showing"));
-
-        if (visible.isEmpty()) {
-            emptyHeading.setText(comingSoonSelected ? "No Upcoming Movies" : "No Movies Screening");
-            emptyHint.setText("Check back later or ask the staff.");
-            viewLayout.show(viewPanel, VIEW_EMPTY);
-        } else {
-            for (var m : visible) {
-                movieGrid.add(buildMovieCard(m));
+    private void onLogIn() {
+        String userText = username.getText().trim();
+        char[] pw = password.getPassword();
+        try {
+            if (userText.isEmpty() || pw.length == 0) {
+                error.setText("Enter your username and password.");
+                return;
             }
-            viewLayout.show(viewPanel, VIEW_GRID);
+            Account admin = Database.authenticate(userText, pw, Database.ROLE_ADMIN);
+            if (admin == null) {
+                error.setText("Invalid admin username or password.");
+                return;
+            }
+            error.setText(" ");
+            new AdminPanel(admin).setVisible(true);
+            dispose();
+        } finally {
+            Arrays.fill(pw, '\0');
         }
-
-        movieGrid.revalidate();
-        movieGrid.repaint();
     }
-
-    private static boolean hasShowDate(Movie m) {
-        return !m.comingSoon() && !m.showDate().isBlank() && !m.showTime().isBlank();
-    }
-
-    // =========================================================================
-    // Movie card
-    // =========================================================================
-
-    private JPanel buildMovieCard(Movie m) {
-        // ---- 2:3 Poster -----------------------------------------------------
-        var poster = new JLabel();
-        poster.setPreferredSize(new Dimension(POSTER_W, POSTER_H));
-        poster.setMinimumSize(new Dimension(POSTER_W, POSTER_H));
-        poster.setMaximumSize(new Dimension(POSTER_W, POSTER_H));
-        poster.setHorizontalAlignment(SwingConstants.CENTER);
-        poster.setVerticalAlignment(SwingConstants.CENTER);
-
-        ImageIcon posterIcon = Posters.loadPosterIcon(m.posterPath(), POSTER_W, POSTER_H);
-        if (posterIcon != null) {
-            poster.setIcon(posterIcon);
-        } else {
-            poster.setOpaque(true);
-            poster.setText("No Poster");
-            poster.putClientProperty(FlatClientProperties.STYLE,
-                    "background: #2D2D3A; foreground: $Label.disabledForeground; arc: " + Theme.ARC);
-        }
-
-        // ---- Metadata block -------------------------------------------------
-        var titleLabel = new JLabel(m.title());
-        titleLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold +1");
-        titleLabel.setToolTipText(m.title());
-
-        var formatBadge = new JLabel(m.format());
-        formatBadge.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: " + Theme.ACCENT + "; font: bold -1");
-
-        var hallLabel = Theme.muted(m.hall());
-        hallLabel.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: $Label.disabledForeground; font: -1");
-
-        boolean scheduled = hasShowDate(m);
-        boolean bookable = !Database.isMovieComingSoon(m);
-        var showtime = scheduled
-                ? Theme.muted(m.showDate() + "  \u00B7  " + m.showTime())
-                : Theme.muted("Date to be announced");
-        showtime.putClientProperty(FlatClientProperties.STYLE,
-                "foreground: $Label.disabledForeground; font: -1");
-
-        var info = new JPanel();
-        info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-        info.setOpaque(false);
-        info.setBorder(new EmptyBorder(10, 0, 6, 0));
-        for (var c : new JComponent[] { titleLabel, formatBadge, hallLabel, showtime }) {
-            c.setAlignmentX(Component.LEFT_ALIGNMENT);
-            c.setMaximumSize(new Dimension(POSTER_W, c.getPreferredSize().height));
-            info.add(c);
-            info.add(Box.createVerticalStrut(3));
-        }
-
-        if (m.description() != null && !m.description().isBlank()) {
-            var descLabel = Theme.muted(truncate(m.description(), 46));
-            descLabel.putClientProperty(FlatClientProperties.STYLE,
-                    "foreground: $Label.disabledForeground; font: -1");
-            descLabel.setToolTipText(m.description());
-            descLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-            descLabel.setMaximumSize(new Dimension(POSTER_W, descLabel.getPreferredSize().height));
-            info.add(Box.createVerticalStrut(2));
-            info.add(descLabel);
-        }
-
-        // ---- Bottom price + action button ----------------------------------
-        boolean priceTba = !scheduled && m.price() <= 0;
-        var priceLabel = priceTba
-                ? Theme.muted(Pricing.PESO + " TBA")
-                : new JLabel(Pricing.money(m.price()));
-        if (!priceTba) {
-            priceLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold");
-        }
-        priceLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        String buttonText;
-        if (bookable) {
-            buttonText = "Select";
-        } else if (scheduled) {
-            buttonText = Database.releaseStatusLabel(m); // "Opens MMM d, HH:mm"
-        } else {
-            buttonText = "Coming Soon";
-        }
-        var select = new JButton(buttonText);
-        select.putClientProperty(FlatClientProperties.STYLE,
-                "background: " + Theme.ACCENT + "; foreground: #FFFFFF; margin: 8,0,8,0");
-        select.setEnabled(bookable);
-        select.addActionListener(e -> onSelectMovie(m));
-        select.setAlignmentX(Component.LEFT_ALIGNMENT);
-        select.setMaximumSize(new Dimension(Integer.MAX_VALUE, select.getPreferredSize().height));
-
-        var bottom = new JPanel();
-        bottom.setLayout(new BoxLayout(bottom, BoxLayout.Y_AXIS));
-        bottom.setOpaque(false);
-        bottom.add(priceLabel);
-        bottom.add(Box.createVerticalStrut(6));
-        bottom.add(select);
-
-        // ---- Card shell ----------------------------------------------------
-        var card = new JPanel(new BorderLayout());
-        card.setBorder(new FlatLineBorder(
-                new Insets(16, 16, 16, 16),
-                UIManager.getColor("Component.borderColor"), 1, Theme.ARC));
-        card.add(poster, BorderLayout.NORTH);
-        card.add(info, BorderLayout.CENTER);
-        card.add(bottom, BorderLayout.SOUTH);
-        int cardH = Math.max(456, card.getPreferredSize().height);
-        card.setPreferredSize(new Dimension(CARD_W, cardH));
-        return card;
-    }
-
-    private static String truncate(String text, int maxLen) {
-        String clean = text.replaceAll("\\s+", " ").trim();
-        return clean.length() <= maxLen ? clean : clean.substring(0, maxLen - 1) + "\u2026";
-    }
-
-    // =========================================================================
-    // Actions
-    // =========================================================================
-
-    private void onSelectMovie(Movie m) {
-        if (Database.isMovieComingSoon(m)) {
-            refreshFromDb();
-            return;
-        }
-        new BuyTicketsScreen(currentUser, m).setVisible(true);
-        dispose();
-    }
-
-    private void onBack() {
-        new HomeScreen(currentUser).setVisible(true);
-        dispose();
-    }
-
-    // =========================================================================
-    // Standalone visual test — loads current movies from cinema.db
-    // =========================================================================
 
     public static void main(String[] args) {
         Database.init();
         Theme.install();
-        SwingUtilities.invokeLater(() -> new MovieSelectionScreen().setVisible(true));
+        SwingUtilities.invokeLater(() -> new AdminLoginScreen().setVisible(true));
+    }
+}
+END
+
+FILE: screens\kiosk\CreateAccountScreen.java
+CONTENT:
+package screens.kiosk;
+
+import com.formdev.flatlaf.FlatClientProperties;
+import db.Database;
+import model.Account;
+import utils.CapsLockHint;
+import utils.Theme;
+
+import javax.swing.*;
+import java.awt.*;
+import java.util.Arrays;
+
+/** Create Account screen. Requires FlatLaf (com.formdev:flatlaf) and Java 17+. */
+public class CreateAccountScreen extends JFrame {
+
+    private final JTextField lastName = Theme.padded(new JTextField());
+    private final JTextField firstName = Theme.padded(new JTextField());
+    private final JTextField email = Theme.padded(new JTextField());
+    private final JPasswordField password = Theme.padded(new JPasswordField());
+    private final JPasswordField confirm = Theme.padded(new JPasswordField());
+    private final JLabel error = new JLabel(" ");
+    private final JButton create = new JButton("Create Account");
+    private final JButton back = new JButton("Back to Log In");
+
+    public CreateAccountScreen() {
+        super("Create Account");
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+
+        lastName.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Doe");
+        firstName.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Jane");
+        email.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "you@example.com");
+        password.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "At least 8 characters");
+        confirm.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Re-enter your password");
+        error.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ERROR);
+
+        Theme.padded(create);
+        Theme.padded(back);
+        create.addActionListener(e -> onCreateAccount());
+        back.addActionListener(e -> onBack());
+        getRootPane().setDefaultButton(create);
+
+        setContentPane(buildRoot());
+        setSize(440, 700);
+        setLocationRelativeTo(null);
+        Theme.fullscreen(this);
     }
 
-    // =========================================================================
-    // Underlined tab button
-    // =========================================================================
+    private JPanel buildRoot() {
+        var card = new JPanel(new GridBagLayout());
+        var g = new GridBagConstraints();
+        g.gridx = 0;
+        g.weightx = 1;
+        g.fill = GridBagConstraints.HORIZONTAL;
+        g.anchor = GridBagConstraints.WEST;
 
-    private static final class TabButton extends JButton {
+        addRow(card, g, Theme.title("Create account"), 0);
+        addRow(card, g, Theme.muted("It only takes a minute"), 4);
+        addRow(card, g, pair(Theme.muted("Last name"), Theme.muted("First name")), 24);
+        addRow(card, g, pair(lastName, firstName), 6);
+        addRow(card, g, Theme.muted("Email"), 14);
+        addRow(card, g, email, 6);
+        addRow(card, g, Theme.muted("Password"), 14);
+        addRow(card, g, password, 6);
+        addRow(card, g, new CapsLockHint(password), 4);
+        addRow(card, g, Theme.muted("Confirm password"), 4);
+        addRow(card, g, confirm, 6);
+        addRow(card, g, new CapsLockHint(confirm), 4);
+        addRow(card, g, error, 4);
+        addRow(card, g, create, 8);
+        addRow(card, g, back, 10);
 
-        private static final int WIDTH = 220;
-        private static final int HEIGHT = 48;
-        private static final int UNDERLINE_H = 3;
+        card.setPreferredSize(new Dimension(340, card.getPreferredSize().height));
 
-        private boolean active;
+        var root = new JPanel(new GridBagLayout());
+        root.add(card);
+        return root;
+    }
 
-        TabButton(String text) {
-            super(text);
-            setContentAreaFilled(false);
-            setBorderPainted(false);
-            setFocusPainted(false);
-            setRolloverEnabled(true);
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            putClientProperty(FlatClientProperties.STYLE, "font: bold +6");
-            setPreferredSize(new Dimension(WIDTH, HEIGHT));
-            getModel().addChangeListener(e -> updateTextColor());
-            updateTextColor();
+    private static void addRow(JPanel p, GridBagConstraints g, JComponent c, int topGap) {
+        g.insets = new Insets(topGap, 0, 0, 0);
+        p.add(c, g);
+    }
+
+    private static JPanel pair(JComponent a, JComponent b) {
+        var p = new JPanel(new GridLayout(1, 2, 12, 0));
+        p.add(a);
+        p.add(b);
+        return p;
+    }
+
+    private String validateForm() {
+        if (lastName.getText().isBlank() || firstName.getText().isBlank()) return "Enter your first and last name.";
+        if (!email.getText().trim().matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) return "Enter a valid email address.";
+        if (password.getPassword().length < 8) return "Password must be at least 8 characters.";
+        if (!Arrays.equals(password.getPassword(), confirm.getPassword())) return "Passwords do not match.";
+        return null;
+    }
+
+    private void onCreateAccount() {
+        String problem = validateForm();
+        if (problem != null) {
+            error.setText(problem);
+            return;
         }
 
-        void setActive(boolean active) {
-            this.active = active;
-            updateTextColor();
-            repaint();
+        char[] pw = password.getPassword();
+        try {
+            Account created = Database.createUserAccount(
+                    firstName.getText(),
+                    lastName.getText(),
+                    email.getText(),
+                    pw
+            );
+            error.setText(" ");
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Account created!\nYou can now log in.",
+                    "Account Created",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            new LoginScreen(created.identifier()).setVisible(true);
+            dispose();
+        } catch (IllegalArgumentException ex) {
+            error.setText(ex.getMessage());
+        } finally {
+            Arrays.fill(pw, '\0');
         }
+    }
 
-        private void updateTextColor() {
-            String hex;
-            if (getModel().isRollover()) {
-                hex = Theme.ACCENT;
-            } else {
-                hex = active ? Theme.TEXT : Theme.TEXT_MUTED;
+    private void onBack() {
+        new LoginScreen().setVisible(true);
+        dispose();
+    }
+
+    public static void main(String[] args) {
+        Database.init();
+        Theme.install();
+        SwingUtilities.invokeLater(() -> new CreateAccountScreen().setVisible(true));
+    }
+}
+END
+
+FILE: screens\kiosk\LoginScreen.java
+CONTENT:
+package screens.kiosk;
+
+import com.formdev.flatlaf.FlatClientProperties;
+import db.Database;
+import model.Account;
+import utils.CapsLockHint;
+import utils.Theme;
+
+import javax.swing.*;
+import java.awt.*;
+import java.util.Arrays;
+
+/** Login screen. Requires FlatLaf (com.formdev:flatlaf) and Java 17+. */
+public class LoginScreen extends JFrame {
+
+    private final JTextField email = Theme.padded(new JTextField());
+    private final JPasswordField password = Theme.padded(new JPasswordField());
+    private final JLabel error = new JLabel(" ");
+    private final JButton logIn = new JButton("Log In");
+    private final JButton createAccount = new JButton("Create Account");
+
+    public LoginScreen() {
+        this(null);
+    }
+
+    public LoginScreen(String prefillEmail) {
+        super("Log In");
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+
+        email.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "you@example.com");
+        if (prefillEmail != null && !prefillEmail.isBlank()) {
+            email.setText(prefillEmail);
+        }
+        password.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Enter your password");
+        error.putClientProperty(FlatClientProperties.STYLE, "foreground: " + Theme.ERROR);
+
+        Theme.padded(logIn);
+        Theme.padded(createAccount);
+
+        logIn.addActionListener(e -> onLogIn());
+        createAccount.addActionListener(e -> onCreateAccount());
+        getRootPane().setDefaultButton(logIn);
+
+        setContentPane(buildRoot());
+        setSize(440, 580);
+        setLocationRelativeTo(null);
+        Theme.fullscreen(this);
+    }
+
+    private JPanel buildRoot() {
+        var card = new JPanel(new GridBagLayout());
+        var g = new GridBagConstraints();
+        g.gridx = 0;
+        g.weightx = 1;
+        g.fill = GridBagConstraints.HORIZONTAL;
+        g.anchor = GridBagConstraints.WEST;
+
+        addRow(card, g, Theme.title("Welcome back"), 0);
+        addRow(card, g, Theme.muted("Log in to continue"), 4);
+        addRow(card, g, Theme.muted("Email"), 28);
+        addRow(card, g, email, 6);
+        addRow(card, g, Theme.muted("Password"), 16);
+        addRow(card, g, password, 6);
+        addRow(card, g, new CapsLockHint(password), 4);
+        addRow(card, g, error, 4);
+        addRow(card, g, logIn, 10);
+        addRow(card, g, createAccount, 10);
+
+        card.setPreferredSize(new Dimension(340, card.getPreferredSize().height));
+
+        var root = new JPanel(new GridBagLayout());
+        root.add(card);
+        return root;
+    }
+
+    private static void addRow(JPanel p, GridBagConstraints g, JComponent c, int topGap) {
+        g.insets = new Insets(topGap, 0, 0, 0);
+        p.add(c, g);
+    }
+
+    private void onLogIn() {
+        String emailText = email.getText().trim();
+        char[] pw = password.getPassword();
+        try {
+            if (emailText.isEmpty() || pw.length == 0) {
+                error.setText("Enter your email and password.");
+                return;
             }
-            setForeground(Color.decode(hex));
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            super.paintComponent(g);
-            g.setColor(active ? Color.decode(Theme.ACCENT) : UIManager.getColor("Component.borderColor"));
-            g.fillRect(0, getHeight() - UNDERLINE_H, getWidth(), UNDERLINE_H);
-        }
-    }
-
-    // =========================================================================
-    // Scrollable wrapping grid inside a JScrollPane
-    // =========================================================================
-
-    private static class ScrollableWrapPanel extends JPanel implements Scrollable {
-
-        ScrollableWrapPanel(int align, int hgap, int vgap) {
-            super(new WrapLayout(align, hgap, vgap));
-        }
-
-        @Override
-        public Dimension getPreferredScrollableViewportSize() {
-            return getPreferredSize();
-        }
-
-        @Override
-        public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
-            return 16;
-        }
-
-        @Override
-        public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
-            return 64;
-        }
-
-        @Override
-        public boolean getScrollableTracksViewportWidth() {
-            return true;
-        }
-
-        @Override
-        public boolean getScrollableTracksViewportHeight() {
-            return false;
-        }
-    }
-
-    private static class WrapLayout extends FlowLayout {
-
-        WrapLayout(int align, int hgap, int vgap) {
-            super(align, hgap, vgap);
-        }
-
-        @Override
-        public Dimension preferredLayoutSize(Container target) {
-            return layoutSize(target, true);
-        }
-
-        @Override
-        public Dimension minimumLayoutSize(Container target) {
-            return layoutSize(target, false);
-        }
-
-        private Dimension layoutSize(Container target, boolean preferred) {
-            synchronized (target.getTreeLock()) {
-                int targetWidth = target.getWidth();
-                if (targetWidth == 0 && target.getParent() != null) {
-                    targetWidth = target.getParent().getWidth();
-                }
-                if (targetWidth == 0)
-                    targetWidth = Integer.MAX_VALUE;
-
-                Insets insets = target.getInsets();
-                int hgap = getHgap();
-                int vgap = getVgap();
-                int maxWidth = targetWidth - (insets.left + insets.right + hgap * 2);
-
-                int width = 0, height = 0, rowWidth = 0, rowHeight = 0;
-
-                for (int i = 0, n = target.getComponentCount(); i < n; i++) {
-                    Component m = target.getComponent(i);
-                    if (!m.isVisible())
-                        continue;
-
-                    Dimension d = preferred ? m.getPreferredSize() : m.getMinimumSize();
-
-                    if (rowWidth + d.width > maxWidth && rowWidth > 0) {
-                        width = Math.max(width, rowWidth);
-                        height += rowHeight + vgap;
-                        rowWidth = 0;
-                        rowHeight = 0;
-                    }
-                    if (rowWidth != 0)
-                        rowWidth += hgap;
-                    rowWidth += d.width;
-                    rowHeight = Math.max(rowHeight, d.height);
-                }
-
-                width = Math.max(width, rowWidth);
-                height += rowHeight + insets.top + insets.bottom + vgap * 2;
-                return new Dimension(width, height);
+            Account account = Database.authenticate(emailText, pw, Database.ROLE_USER);
+            if (account == null) {
+                error.setText("Invalid email or password.");
+                return;
             }
+            error.setText(" ");
+            new HomeScreen(account).setVisible(true);
+            dispose();
+        } finally {
+            Arrays.fill(pw, '\0');
         }
+    }
+
+    private void onCreateAccount() {
+        new CreateAccountScreen().setVisible(true);
+        dispose();
+    }
+
+    public static void main(String[] args) {
+        Database.init();
+        Theme.install();
+        SwingUtilities.invokeLater(() -> new LoginScreen().setVisible(true));
     }
 }
 END
