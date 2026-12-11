@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Admin Panel: Movies, Queued, Schedule, Sales, Users. Requires FlatLaf
+ * Admin Panel: Movies, Schedule, Sales, Users. Requires FlatLaf
  * (com.formdev:flatlaf) and Java 17+.
  */
 public class AdminPanel extends JFrame {
@@ -40,27 +40,23 @@ public class AdminPanel extends JFrame {
     // ---- Session & table backing data ---------------------------------------
     private final Account currentAdmin;
     private List<CatalogMovie> catalogMovies = List.of();
-    private List<Movie> queuedMovies = List.of();
     private List<Movie> scheduleMovies = List.of();
 
     // ---- Table models -------------------------------------------------------
     private final DefaultTableModel catalogModel = model("Movie", "Description", "Poster", "Schedules");
-    private final DefaultTableModel queuedModel = model("Movie", "Status", "Show Date", "Show Time",
-            "Open At", "Hall", "Format", "Price", "Blocked Seats");
-    private final DefaultTableModel scheduleModel = model("Movie", "Status", "Date", "Time", "Hall", "Format", "Price",
-            "Seats Sold");
+    private final DefaultTableModel scheduleModel = model("Movie", "Status", "Show Date", "Show Time",
+            "Open At", "Hall", "Format", "Price", "Seats Sold", "Blocked Seats");
     private final DefaultTableModel salesModel = model("Code", "Movie", "Show Date", "Time", "Seats", "Types", "Snacks",
             "Discount", "Total", "Payment", "Payment Fee", "Sold At");
     private final DefaultTableModel usersModel = model("Serial No.", "First Name", "Last Name", "Email / Username");
 
     private JTable catalogTable;
-    private JTable queuedTable;
     private JTable scheduleTable;
 
     // ---- Filters & dynamic labels -------------------------------------------
     private final JTextField userSearch = Theme.padded(new JTextField(24));
     private final JLabel usersFooter = Theme.muted("0 accounts \u00B7 0 admins \u00B7 0 users");
-    private final JLabel queuedFooter = Theme.muted("0 schedules");
+    private final JLabel scheduleFooter = Theme.muted("0 schedules");
 
     private final JTextField salesCode = Theme.padded(new JTextField(10));
     private final JComboBox<String> dayBox = new JComboBox<>(days());
@@ -91,7 +87,6 @@ public class AdminPanel extends JFrame {
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
         content.add(catalogPage(), "Movies");
-        content.add(queuedPage(), "Queued");
         content.add(schedulePage(), "Schedule");
         content.add(salesPage(), "Sales");
         content.add(usersPage(), "Users");
@@ -127,7 +122,7 @@ public class AdminPanel extends JFrame {
 
         var nav = new JPanel(new GridLayout(0, 1, 0, 6));
         nav.setOpaque(false);
-        for (var label : List.of("Movies", "Queued", "Schedule", "Sales", "Users"))
+        for (var label : List.of("Movies", "Schedule", "Sales", "Users"))
             nav.add(navButton(label));
 
         var top = new JPanel(new BorderLayout(0, 28));
@@ -175,7 +170,6 @@ public class AdminPanel extends JFrame {
         }
         switch (card) {
             case "Movies" -> refreshCatalog();
-            case "Queued" -> refreshQueued();
             case "Schedule" -> refreshSchedule();
             case "Sales" -> refreshSales();
             case "Users" -> refreshUsers();
@@ -209,39 +203,28 @@ public class AdminPanel extends JFrame {
         return page("Movies", null, wrapTable(catalogTable), row(10, register, edit, delete, refresh));
     }
 
-    private JPanel queuedPage() {
-        queuedTable = createTable(queuedModel);
-        queuedTable.addMouseListener(new MouseAdapter() {
+    private JPanel schedulePage() {
+        scheduleTable = createTable(scheduleModel);
+        scheduleTable.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2 && queuedTable.getSelectedRow() >= 0) {
+                if (e.getClickCount() == 2 && scheduleTable.getSelectedRow() >= 0) {
                     onEditSchedule();
                 }
             }
         });
 
-        var edit = Theme.primary("Edit Schedule");
-        edit.addActionListener(e -> onEditSchedule());
-        var refresh = Theme.padded(new JButton("Refresh"));
-        refresh.addActionListener(e -> refreshQueued());
-
-        return page("Queued",
-                null,
-                wrapTable(queuedTable),
-                row(10, edit, refresh, queuedFooter));
-    }
-
-    private JPanel schedulePage() {
-        scheduleTable = createTable(scheduleModel);
-
         var add = Theme.primary("+ Add Schedule");
         add.addActionListener(e -> openScheduleDialog(null));
+        var edit = Theme.padded(new JButton("Edit Schedule"));
+        edit.addActionListener(e -> onEditSchedule());
         var delete = Theme.padded(new JButton("Delete Schedule"));
         delete.addActionListener(e -> onDeleteSchedule());
         var refresh = Theme.padded(new JButton("Refresh"));
         refresh.addActionListener(e -> refreshSchedule());
 
-        return page("Schedule", null, wrapTable(scheduleTable), row(10, add, delete, refresh));
+        return page("Schedule", null, wrapTable(scheduleTable),
+                row(10, add, edit, delete, refresh, scheduleFooter));
     }
 
     private JPanel salesPage() {
@@ -340,7 +323,6 @@ public class AdminPanel extends JFrame {
 
     private void refreshAll() {
         refreshCatalog();
-        refreshQueued();
         refreshSchedule();
         refreshSales();
         refreshUsers();
@@ -360,18 +342,18 @@ public class AdminPanel extends JFrame {
         }
     }
 
-    private void refreshQueued() {
+    /** Lists every schedule, with the ones not yet open for booking first. */
+    private void refreshSchedule() {
         List<Movie> all = new ArrayList<>(Database.getAllMovies());
         all.sort(Comparator.comparing((Movie m) -> !Database.isMovieComingSoon(m)));
-        queuedMovies = all;
-        queuedModel.setRowCount(0);
+        scheduleMovies = all;
+        scheduleModel.setRowCount(0);
 
         int comingSoonOrScheduled = 0;
         int liveCount = 0;
 
-        for (Movie m : queuedMovies) {
-            boolean comingSoon = Database.isMovieComingSoon(m);
-            if (comingSoon) comingSoonOrScheduled++;
+        for (Movie m : scheduleMovies) {
+            if (Database.isMovieComingSoon(m)) comingSoonOrScheduled++;
             else liveCount++;
 
             String statusText = Database.releaseStatusLabel(m);
@@ -388,7 +370,7 @@ public class AdminPanel extends JFrame {
                     ? "None"
                     : blocked.size() + " (" + m.blockedSeats() + ")";
 
-            queuedModel.addRow(new Object[] {
+            scheduleModel.addRow(new Object[] {
                     m.title(),
                     statusText,
                     showDateText,
@@ -397,37 +379,14 @@ public class AdminPanel extends JFrame {
                     m.hall(),
                     m.format(),
                     priceText,
+                    m.seatsSold(),
                     blockedText
             });
         }
 
-        queuedFooter.setText(String.format("%d %s \u00B7 %d queued / coming soon \u00B7 %d live",
-                queuedMovies.size(), queuedMovies.size() == 1 ? "schedule" : "schedules",
+        scheduleFooter.setText(String.format("%d %s \u00B7 %d queued / coming soon \u00B7 %d live",
+                scheduleMovies.size(), scheduleMovies.size() == 1 ? "schedule" : "schedules",
                 comingSoonOrScheduled, liveCount));
-    }
-
-    private void refreshSchedule() {
-        scheduleMovies = Database.getAllMovies();
-        scheduleModel.setRowCount(0);
-        for (Movie m : scheduleMovies) {
-            boolean noShowtime = m.comingSoon() || m.showDate().isBlank() || m.showTime().isBlank();
-            String statusText = Database.releaseStatusLabel(m);
-            String dateText = noShowtime ? "Coming Soon" : m.showDate();
-            String timeText = noShowtime ? "\u2014" : m.showTime();
-            String priceText = (noShowtime && m.price() <= 0)
-                    ? "TBA"
-                    : Pricing.money(m.price());
-            scheduleModel.addRow(new Object[] {
-                    m.title(),
-                    statusText,
-                    dateText,
-                    timeText,
-                    m.hall(),
-                    m.format(),
-                    priceText,
-                    m.seatsSold()
-            });
-        }
     }
 
     private void refreshSales() {
@@ -535,7 +494,7 @@ public class AdminPanel extends JFrame {
     }
 
     private void onEditSchedule() {
-        Movie selected = selectedRow(queuedTable, queuedMovies);
+        Movie selected = selectedRow(scheduleTable, scheduleMovies);
         if (selected == null) {
             JOptionPane.showMessageDialog(this, "Select a schedule row first.", "Edit Schedule",
                     JOptionPane.INFORMATION_MESSAGE);
@@ -547,7 +506,6 @@ public class AdminPanel extends JFrame {
     private void openScheduleDialog(Movie existing) {
         if (ScheduleDialog.show(this, existing)) {
             refreshCatalog();
-            refreshQueued();
             refreshSchedule();
         }
     }
@@ -568,7 +526,6 @@ public class AdminPanel extends JFrame {
         if (confirm == JOptionPane.YES_OPTION) {
             Database.deleteMovie(selected.id());
             refreshCatalog();
-            refreshQueued();
             refreshSchedule();
         }
     }
@@ -680,7 +637,6 @@ public class AdminPanel extends JFrame {
                 MovieCatalog.register(titleText, description.getText(), posterPath);
             }
             refreshCatalog();
-            refreshQueued();
             refreshSchedule();
             return;
         }
@@ -722,7 +678,9 @@ public class AdminPanel extends JFrame {
         for (int i = 0; i < items.length; i++) {
             if (i > 0)
                 p.add(Box.createHorizontalStrut(gap));
-            items[i].setMaximumSize(items[i].getPreferredSize());
+            // Labels keep a flexible width so their text is not cut off after it changes
+            if (!(items[i] instanceof JLabel))
+                items[i].setMaximumSize(items[i].getPreferredSize());
             items[i].setAlignmentY(Component.CENTER_ALIGNMENT);
             p.add(items[i]);
         }
