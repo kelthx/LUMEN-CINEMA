@@ -14,19 +14,17 @@ import utils.Theme;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 /**
  * Movie Selection screen — shown after "Buy Tickets" on HomeScreen.
- * Loads movies from SQLite and displays them in two sections: movies with a
- * show date ("Now Showing") and movies without one ("Coming Soon"). Each movie
- * card has a 2:3 aspect-ratio poster. When no movies exist, shows "No Movies
- * Screening".
+ * Loads movies from SQLite and splits them across two tabs: "Now Showing"
+ * (movies with a show date) and "Coming Soon" (movies without one). Each movie
+ * card has a 2:3 aspect-ratio poster. An empty tab shows its own message.
  *
- * A movie with a show date whose ticket sales have not opened yet stays in the
- * first section with its button disabled until the open time.
+ * A movie with a show date whose ticket sales have not opened yet stays under
+ * "Now Showing" with its button disabled until the open time.
  *
  * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
  */
@@ -42,9 +40,17 @@ public class MovieSelectionScreen extends JFrame {
     private final Account currentUser;
     private final CardLayout viewLayout = new CardLayout();
     private final JPanel viewPanel = new JPanel(viewLayout);
-    private final JPanel movieGrid = new ScrollableWrapPanel(FlowLayout.LEFT, 16, 16);
+    private final JPanel movieGrid = new ScrollableWrapPanel(FlowLayout.CENTER, 16, 16);
+    private final JScrollPane gridScroll = new JScrollPane(movieGrid);
     private final JLabel subtitleLabel = Theme.muted("Select a movie to book tickets");
+    private final JLabel emptyHeading = Theme.muted("No Movies Screening");
+    private final JLabel emptyHint = Theme.muted("Check back later or ask the staff.");
+    private final TabButton nowShowingTab = new TabButton("Now Showing");
+    private final TabButton comingSoonTab = new TabButton("Coming Soon");
     private final javax.swing.Timer releasePollTimer;
+
+    private List<Movie> allMovies = List.of();
+    private boolean comingSoonSelected = false;
     private String lastRenderedKey = "";
 
     public MovieSelectionScreen() {
@@ -86,12 +92,9 @@ public class MovieSelectionScreen extends JFrame {
         emptyIcon.putClientProperty(FlatClientProperties.STYLE, "font: bold +24");
         emptyIcon.setHorizontalAlignment(SwingConstants.CENTER);
 
-        var emptyHeading = Theme.muted("No Movies Screening");
         emptyHeading.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold +4");
         emptyHeading.setHorizontalAlignment(SwingConstants.CENTER);
-
-        var emptyHint = Theme.muted("Check back later or ask the staff.");
         emptyHint.setHorizontalAlignment(SwingConstants.CENTER);
 
         var emptyPanel = new JPanel(new GridBagLayout());
@@ -104,8 +107,7 @@ public class MovieSelectionScreen extends JFrame {
         emptyPanel.add(emptyHint, gc);
 
         // ---- Movie grid (wraps on resize) --------------------------------
-        movieGrid.setBorder(new EmptyBorder(8, 8, 24, 8));
-        var gridScroll = new JScrollPane(movieGrid);
+        movieGrid.setBorder(new EmptyBorder(16, 24, 24, 24));
         gridScroll.setBorder(null);
         gridScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         gridScroll.getVerticalScrollBar().setUnitIncrement(16);
@@ -114,7 +116,11 @@ public class MovieSelectionScreen extends JFrame {
         viewPanel.add(gridScroll, VIEW_GRID);
         viewLayout.show(viewPanel, VIEW_EMPTY);
 
-        root.add(viewPanel, BorderLayout.CENTER);
+        var content = new JPanel(new BorderLayout());
+        content.add(buildTabBar(), BorderLayout.NORTH);
+        content.add(viewPanel, BorderLayout.CENTER);
+
+        root.add(content, BorderLayout.CENTER);
         return root;
     }
 
@@ -160,6 +166,17 @@ public class MovieSelectionScreen extends JFrame {
         return wrapper;
     }
 
+    private JPanel buildTabBar() {
+        nowShowingTab.addActionListener(e -> selectTab(false));
+        comingSoonTab.addActionListener(e -> selectTab(true));
+
+        var tabs = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        tabs.setBorder(new EmptyBorder(12, 0, 0, 0));
+        tabs.add(nowShowingTab);
+        tabs.add(comingSoonTab);
+        return tabs;
+    }
+
     // =========================================================================
     // Database loading
     // =========================================================================
@@ -187,40 +204,47 @@ public class MovieSelectionScreen extends JFrame {
 
     public void loadMovies(List<Movie> movies) {
         lastRenderedKey = computeRenderKey(movies);
+        allMovies = movies == null ? List.of() : List.copyOf(movies);
+        renderSelectedTab();
+    }
+
+    // =========================================================================
+    // Tabs
+    // =========================================================================
+
+    private void selectTab(boolean comingSoon) {
+        if (comingSoonSelected == comingSoon) return;
+        comingSoonSelected = comingSoon;
+        renderSelectedTab();
+        gridScroll.getVerticalScrollBar().setValue(0);
+    }
+
+    private void renderSelectedTab() {
+        nowShowingTab.setActive(!comingSoonSelected);
+        comingSoonTab.setActive(comingSoonSelected);
+
+        List<Movie> visible = allMovies.stream()
+                .filter(m -> hasShowDate(m) != comingSoonSelected)
+                .toList();
         movieGrid.removeAll();
 
-        if (movies == null || movies.isEmpty()) {
-            subtitleLabel.setText("No movies currently scheduled");
+        int count = visible.size();
+        String noun = count == 1 ? " movie" : " movies";
+        subtitleLabel.setText(count + noun + (comingSoonSelected ? " coming soon" : " now showing"));
+
+        if (visible.isEmpty()) {
+            emptyHeading.setText(comingSoonSelected ? "No Upcoming Movies" : "No Movies Screening");
+            emptyHint.setText("Check back later or ask the staff.");
             viewLayout.show(viewPanel, VIEW_EMPTY);
         } else {
-            List<Movie> scheduled = new ArrayList<>();
-            List<Movie> comingSoon = new ArrayList<>();
-            for (var m : movies) {
-                if (hasShowDate(m)) {
-                    scheduled.add(m);
-                } else {
-                    comingSoon.add(m);
-                }
+            for (var m : visible) {
+                movieGrid.add(buildMovieCard(m));
             }
-
-            subtitleLabel.setText(scheduled.size() + " with showtimes \u00B7 "
-                    + comingSoon.size() + " coming soon");
-            addSection("Now Showing", scheduled);
-            addSection("Coming Soon", comingSoon);
             viewLayout.show(viewPanel, VIEW_GRID);
         }
 
         movieGrid.revalidate();
         movieGrid.repaint();
-    }
-
-    /** Adds a full-width heading followed by its movie cards; empty sections are skipped. */
-    private void addSection(String title, List<Movie> movies) {
-        if (movies.isEmpty()) return;
-        movieGrid.add(new SectionHeader(title, movies.size()));
-        for (var m : movies) {
-            movieGrid.add(buildMovieCard(m));
-        }
     }
 
     private static boolean hasShowDate(Movie m) {
@@ -373,39 +397,51 @@ public class MovieSelectionScreen extends JFrame {
     }
 
     // =========================================================================
-    // Section heading that takes up a whole row of the wrapping grid
+    // Underlined tab button
     // =========================================================================
 
-    private static final class SectionHeader extends JPanel {
+    private static final class TabButton extends JButton {
 
-        SectionHeader(String title, int count) {
-            super(new BorderLayout(0, 8));
-            setOpaque(false);
-            setBorder(new EmptyBorder(8, 0, 0, 0));
+        private static final int WIDTH = 220;
+        private static final int HEIGHT = 48;
+        private static final int UNDERLINE_H = 3;
 
-            var titleLabel = new JLabel(title);
-            titleLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold +6");
+        private boolean active;
 
-            var text = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-            text.setOpaque(false);
-            text.add(titleLabel);
-            text.add(Box.createHorizontalStrut(12));
-            text.add(Theme.muted(count + (count == 1 ? " movie" : " movies")));
-
-            add(text, BorderLayout.CENTER);
-            add(new JSeparator(), BorderLayout.SOUTH);
+        TabButton(String text) {
+            super(text);
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setRolloverEnabled(true);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            putClientProperty(FlatClientProperties.STYLE, "font: bold +6");
+            setPreferredSize(new Dimension(WIDTH, HEIGHT));
+            getModel().addChangeListener(e -> updateTextColor());
+            updateTextColor();
         }
 
-        /** Stretches to the grid's width so the cards before and after wrap onto other rows. */
-        @Override
-        public Dimension getPreferredSize() {
-            Dimension d = super.getPreferredSize();
-            Container parent = getParent();
-            if (parent != null && parent.getWidth() > 0 && parent.getLayout() instanceof FlowLayout flow) {
-                Insets in = parent.getInsets();
-                d.width = Math.max(0, parent.getWidth() - in.left - in.right - flow.getHgap() * 2);
+        void setActive(boolean active) {
+            this.active = active;
+            updateTextColor();
+            repaint();
+        }
+
+        private void updateTextColor() {
+            String hex;
+            if (getModel().isRollover()) {
+                hex = Theme.ACCENT;
+            } else {
+                hex = active ? Theme.TEXT : Theme.TEXT_MUTED;
             }
-            return d;
+            setForeground(Color.decode(hex));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            g.setColor(active ? Color.decode(Theme.ACCENT) : UIManager.getColor("Component.borderColor"));
+            g.fillRect(0, getHeight() - UNDERLINE_H, getWidth(), UNDERLINE_H);
         }
     }
 

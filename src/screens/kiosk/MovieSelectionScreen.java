@@ -17,9 +17,12 @@ import java.util.Objects;
 
 /**
  * Movie Selection screen — shown after "Buy Tickets" on HomeScreen.
- * Loads scheduled and coming-soon movies from SQLite and displays each movie
- * card with a 2:3 aspect-ratio poster. When no movies exist, shows "No Movies
- * Screening".
+ * Loads movies from SQLite and splits them across two tabs: "Now Showing"
+ * (movies with a show date) and "Coming Soon" (movies without one). Each movie
+ * card has a 2:3 aspect-ratio poster. An empty tab shows its own message.
+ *
+ * A movie with a show date whose ticket sales have not opened yet stays under
+ * "Now Showing" with its button disabled until the open time.
  *
  * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
  */
@@ -35,9 +38,17 @@ public class MovieSelectionScreen extends JFrame {
     private final Account currentUser;
     private final CardLayout viewLayout = new CardLayout();
     private final JPanel viewPanel = new JPanel(viewLayout);
-    private final JPanel movieGrid = new ScrollableWrapPanel(FlowLayout.LEFT, 16, 16);
+    private final JPanel movieGrid = new ScrollableWrapPanel(FlowLayout.CENTER, 16, 16);
+    private final JScrollPane gridScroll = new JScrollPane(movieGrid);
     private final JLabel subtitleLabel = Theme.muted("Select a movie to book tickets");
+    private final JLabel emptyHeading = Theme.muted("No Movies Screening");
+    private final JLabel emptyHint = Theme.muted("Check back later or ask the staff.");
+    private final TabButton nowShowingTab = new TabButton("Now Showing");
+    private final TabButton comingSoonTab = new TabButton("Coming Soon");
     private final javax.swing.Timer releasePollTimer;
+
+    private List<Movie> allMovies = List.of();
+    private boolean comingSoonSelected = false;
     private String lastRenderedKey = "";
 
     public MovieSelectionScreen() {
@@ -45,7 +56,7 @@ public class MovieSelectionScreen extends JFrame {
     }
 
     public MovieSelectionScreen(Account currentUser) {
-        super("Lumen Cinema \u2014 Now Showing");
+        super("Lumen Cinema \u2014 Movies");
         this.currentUser = currentUser;
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setContentPane(buildRoot());
@@ -79,12 +90,9 @@ public class MovieSelectionScreen extends JFrame {
         emptyIcon.putClientProperty(FlatClientProperties.STYLE, "font: bold +24");
         emptyIcon.setHorizontalAlignment(SwingConstants.CENTER);
 
-        var emptyHeading = Theme.muted("No Movies Screening");
         emptyHeading.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: bold +4");
         emptyHeading.setHorizontalAlignment(SwingConstants.CENTER);
-
-        var emptyHint = Theme.muted("Check back later or ask the staff.");
         emptyHint.setHorizontalAlignment(SwingConstants.CENTER);
 
         var emptyPanel = new JPanel(new GridBagLayout());
@@ -98,7 +106,6 @@ public class MovieSelectionScreen extends JFrame {
 
         // ---- Movie grid (wraps on resize) --------------------------------
         movieGrid.setBorder(new EmptyBorder(16, 24, 24, 24));
-        var gridScroll = new JScrollPane(movieGrid);
         gridScroll.setBorder(null);
         gridScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         gridScroll.getVerticalScrollBar().setUnitIncrement(16);
@@ -107,7 +114,11 @@ public class MovieSelectionScreen extends JFrame {
         viewPanel.add(gridScroll, VIEW_GRID);
         viewLayout.show(viewPanel, VIEW_EMPTY);
 
-        root.add(viewPanel, BorderLayout.CENTER);
+        var content = new JPanel(new BorderLayout());
+        content.add(buildTabBar(), BorderLayout.NORTH);
+        content.add(viewPanel, BorderLayout.CENTER);
+
+        root.add(content, BorderLayout.CENTER);
         return root;
     }
 
@@ -123,7 +134,7 @@ public class MovieSelectionScreen extends JFrame {
         left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
         left.setOpaque(false);
         brand.setAlignmentX(Component.LEFT_ALIGNMENT);
-        var heading = Theme.title("Now Showing");
+        var heading = Theme.title("Movies");
         heading.setAlignmentX(Component.LEFT_ALIGNMENT);
         subtitleLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
         left.add(brand);
@@ -153,6 +164,17 @@ public class MovieSelectionScreen extends JFrame {
         return wrapper;
     }
 
+    private JPanel buildTabBar() {
+        nowShowingTab.addActionListener(e -> selectTab(false));
+        comingSoonTab.addActionListener(e -> selectTab(true));
+
+        var tabs = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        tabs.setBorder(new EmptyBorder(12, 0, 0, 0));
+        tabs.add(nowShowingTab);
+        tabs.add(comingSoonTab);
+        return tabs;
+    }
+
     // =========================================================================
     // Database loading
     // =========================================================================
@@ -180,15 +202,40 @@ public class MovieSelectionScreen extends JFrame {
 
     public void loadMovies(List<Movie> movies) {
         lastRenderedKey = computeRenderKey(movies);
+        allMovies = movies == null ? List.of() : List.copyOf(movies);
+        renderSelectedTab();
+    }
+
+    // =========================================================================
+    // Tabs
+    // =========================================================================
+
+    private void selectTab(boolean comingSoon) {
+        if (comingSoonSelected == comingSoon) return;
+        comingSoonSelected = comingSoon;
+        renderSelectedTab();
+        gridScroll.getVerticalScrollBar().setValue(0);
+    }
+
+    private void renderSelectedTab() {
+        nowShowingTab.setActive(!comingSoonSelected);
+        comingSoonTab.setActive(comingSoonSelected);
+
+        List<Movie> visible = allMovies.stream()
+                .filter(m -> hasShowDate(m) != comingSoonSelected)
+                .toList();
         movieGrid.removeAll();
 
-        if (movies == null || movies.isEmpty()) {
-            subtitleLabel.setText("No movies currently scheduled");
+        int count = visible.size();
+        String noun = count == 1 ? " movie" : " movies";
+        subtitleLabel.setText(count + noun + (comingSoonSelected ? " coming soon" : " now showing"));
+
+        if (visible.isEmpty()) {
+            emptyHeading.setText(comingSoonSelected ? "No Upcoming Movies" : "No Movies Screening");
+            emptyHint.setText("Check back later or ask the staff.");
             viewLayout.show(viewPanel, VIEW_EMPTY);
         } else {
-            int count = movies.size();
-            subtitleLabel.setText(count + (count == 1 ? " movie available" : " movies available"));
-            for (var m : movies) {
+            for (var m : visible) {
                 movieGrid.add(buildMovieCard(m));
             }
             viewLayout.show(viewPanel, VIEW_GRID);
@@ -196,6 +243,10 @@ public class MovieSelectionScreen extends JFrame {
 
         movieGrid.revalidate();
         movieGrid.repaint();
+    }
+
+    private static boolean hasShowDate(Movie m) {
+        return !m.comingSoon() && !m.showDate().isBlank() && !m.showTime().isBlank();
     }
 
     // =========================================================================
@@ -234,10 +285,11 @@ public class MovieSelectionScreen extends JFrame {
         hallLabel.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: -1");
 
-        boolean comingSoon = Database.isMovieComingSoon(m);
-        var showtime = comingSoon
-                ? Theme.muted("Coming Soon")
-                : Theme.muted(m.showDate() + "  \u00B7  " + m.showTime());
+        boolean scheduled = hasShowDate(m);
+        boolean bookable = !Database.isMovieComingSoon(m);
+        var showtime = scheduled
+                ? Theme.muted(m.showDate() + "  \u00B7  " + m.showTime())
+                : Theme.muted("Date to be announced");
         showtime.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: -1");
 
@@ -264,18 +316,27 @@ public class MovieSelectionScreen extends JFrame {
         }
 
         // ---- Bottom price + action button ----------------------------------
-        var priceLabel = (comingSoon && m.price() <= 0)
+        boolean priceTba = !scheduled && m.price() <= 0;
+        var priceLabel = priceTba
                 ? Theme.muted(Pricing.PESO + " TBA")
                 : new JLabel(Pricing.money(m.price()));
-        if (!(comingSoon && m.price() <= 0)) {
+        if (!priceTba) {
             priceLabel.putClientProperty(FlatClientProperties.STYLE, "font: bold");
         }
         priceLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        var select = new JButton(comingSoon ? "Coming Soon" : "Select");
+        String buttonText;
+        if (bookable) {
+            buttonText = "Select";
+        } else if (scheduled) {
+            buttonText = Database.releaseStatusLabel(m); // "Opens MMM d, HH:mm"
+        } else {
+            buttonText = "Coming Soon";
+        }
+        var select = new JButton(buttonText);
         select.putClientProperty(FlatClientProperties.STYLE,
                 "background: " + Theme.ACCENT + "; foreground: #FFFFFF; margin: 8,0,8,0");
-        select.setEnabled(!comingSoon);
+        select.setEnabled(bookable);
         select.addActionListener(e -> onSelectMovie(m));
         select.setAlignmentX(Component.LEFT_ALIGNMENT);
         select.setMaximumSize(new Dimension(Integer.MAX_VALUE, select.getPreferredSize().height));
@@ -331,6 +392,55 @@ public class MovieSelectionScreen extends JFrame {
         Database.init();
         Theme.install();
         SwingUtilities.invokeLater(() -> new MovieSelectionScreen().setVisible(true));
+    }
+
+    // =========================================================================
+    // Underlined tab button
+    // =========================================================================
+
+    private static final class TabButton extends JButton {
+
+        private static final int WIDTH = 220;
+        private static final int HEIGHT = 48;
+        private static final int UNDERLINE_H = 3;
+
+        private boolean active;
+
+        TabButton(String text) {
+            super(text);
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setRolloverEnabled(true);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            putClientProperty(FlatClientProperties.STYLE, "font: bold +6");
+            setPreferredSize(new Dimension(WIDTH, HEIGHT));
+            getModel().addChangeListener(e -> updateTextColor());
+            updateTextColor();
+        }
+
+        void setActive(boolean active) {
+            this.active = active;
+            updateTextColor();
+            repaint();
+        }
+
+        private void updateTextColor() {
+            String hex;
+            if (getModel().isRollover()) {
+                hex = Theme.ACCENT;
+            } else {
+                hex = active ? Theme.TEXT : Theme.TEXT_MUTED;
+            }
+            setForeground(Color.decode(hex));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            g.setColor(active ? Color.decode(Theme.ACCENT) : UIManager.getColor("Component.borderColor"));
+            g.fillRect(0, getHeight() - UNDERLINE_H, getWidth(), UNDERLINE_H);
+        }
     }
 
     // =========================================================================
