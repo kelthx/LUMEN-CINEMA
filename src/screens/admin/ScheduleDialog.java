@@ -30,8 +30,12 @@ import java.util.Set;
  */
 final class ScheduleDialog {
 
-    private static final int POSTER_W = 200; // 2:3 aspect ratio
-    private static final int POSTER_H = 300;
+    // The poster grows with the screen, between these heights (2:3 aspect ratio)
+    private static final int POSTER_MIN_H = 360;
+    private static final int POSTER_MAX_H = 630;
+    private static final int SCREEN_MARGIN = 180; // room for title bar and buttons
+
+    private static final int FORM_W = 500;
 
     private static final DateTimeFormatter TIME_INPUT = DateTimeFormatter.ofPattern("H:mm");
     private static final DateTimeFormatter TIME_OUT = DateTimeFormatter.ofPattern("HH:mm");
@@ -127,15 +131,19 @@ final class ScheduleDialog {
         }
 
         // ---- Poster preview ---
+        int screenH = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds().height;
+        int posterH = Math.max(POSTER_MIN_H, Math.min(POSTER_MAX_H, screenH - SCREEN_MARGIN));
+        int posterW = posterH * 2 / 3;
+
         var posterPreview = new JLabel("", SwingConstants.CENTER);
-        posterPreview.setPreferredSize(new Dimension(POSTER_W + 2, POSTER_H + 2));
+        posterPreview.setPreferredSize(new Dimension(posterW + 2, posterH + 2));
         posterPreview.setBorder(new FlatLineBorder(new Insets(1, 1, 1, 1),
                 UIManager.getColor("Component.borderColor"), 1, Theme.ARC));
 
         Runnable syncPoster = () -> {
             CatalogMovie selected = (CatalogMovie) movieBox.getSelectedItem();
             ImageIcon icon = selected == null ? null
-                    : Posters.loadPosterIcon(selected.posterPath(), POSTER_W, POSTER_H);
+                    : Posters.loadPosterIcon(selected.posterPath(), posterW, posterH);
             posterPreview.setIcon(icon);
             posterPreview.setText(icon == null ? "No poster" : "");
         };
@@ -190,14 +198,16 @@ final class ScheduleDialog {
             AdminPanel.addRow(form, g, seatsSummaryLabel, 4);
         }
 
-        form.setPreferredSize(new Dimension(400, form.getPreferredSize().height));
-        var formScroll = new JScrollPane(form);
+        form.setPreferredSize(new Dimension(FORM_W, form.getPreferredSize().height));
+        var formTop = new JPanel(new BorderLayout()); // keeps the form aligned with the poster's top
+        formTop.add(form, BorderLayout.NORTH);
+        var formScroll = new JScrollPane(formTop);
         formScroll.setBorder(null);
         formScroll.getVerticalScrollBar().setUnitIncrement(16);
         formScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        formScroll.setPreferredSize(new Dimension(420, Math.min(form.getPreferredSize().height + 6, 560)));
+        formScroll.setPreferredSize(new Dimension(FORM_W + 20, posterH + 2));
 
-        var root = new JPanel(new BorderLayout(20, 0));
+        var root = new JPanel(new BorderLayout(24, 0));
         root.add(posterColumn, BorderLayout.WEST);
         root.add(formScroll, BorderLayout.CENTER);
 
