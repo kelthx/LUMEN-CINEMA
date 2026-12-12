@@ -42,6 +42,7 @@ public class AdminPanel extends JFrame {
     private final Account currentAdmin;
     private List<CatalogMovie> catalogMovies = List.of();
     private List<Movie> scheduleMovies = List.of();
+    private List<Account> accounts = List.of();
 
     // ---- Table models -------------------------------------------------------
     private final DefaultTableModel catalogModel = model("Movie", "Rating", "Description", "Poster", "Schedules");
@@ -50,10 +51,11 @@ public class AdminPanel extends JFrame {
     private final DefaultTableModel salesModel = model("Code", "Movie", "Show Date", "Time", "Seats", "Types", "Snacks",
             "Discount", "Total", "Payment", "Payment Fee", "Sold At");
     private final DefaultTableModel usersModel = model("Serial No.", "First Name", "Last Name", "Email / Username",
-            "Birthdate");
+            "Role", "Birthdate");
 
     private JTable catalogTable;
     private JTable scheduleTable;
+    private JTable usersTable;
 
     // ---- Filters & dynamic labels -------------------------------------------
     private final JTextField userSearch = Theme.padded(new JTextField(24));
@@ -277,6 +279,8 @@ public class AdminPanel extends JFrame {
     }
 
     private JPanel usersPage() {
+        usersTable = createTable(usersModel);
+
         userSearch.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Search by name, email, or serial");
         onTextChange(userSearch, this::refreshUsers);
         userSearch.addActionListener(e -> refreshUsers());
@@ -288,10 +292,12 @@ public class AdminPanel extends JFrame {
         });
         var refresh = Theme.padded(new JButton("Refresh"));
         refresh.addActionListener(e -> refreshUsers());
+        var delete = Theme.padded(new JButton("Delete Account"));
+        delete.addActionListener(e -> onDeleteAccount());
 
         return page("User Accounts",
-                row(8, Theme.muted("Search:"), userSearch, clear, refresh),
-                wrapTable(createTable(usersModel)),
+                row(8, Theme.muted("Search:"), userSearch, clear, refresh, delete),
+                wrapTable(usersTable),
                 row(0, usersFooter));
     }
 
@@ -454,7 +460,7 @@ public class AdminPanel extends JFrame {
     }
 
     private void refreshUsers() {
-        List<Account> accounts = Database.getAccounts(userSearch.getText());
+        accounts = Database.getAccounts(userSearch.getText());
         usersModel.setRowCount(0);
         for (Account a : accounts) {
             usersModel.addRow(new Object[] {
@@ -462,6 +468,7 @@ public class AdminPanel extends JFrame {
                     a.firstName(),
                     a.lastName(),
                     a.identifier(),
+                    a.role(),
                     a.birthDate() == null ? "\u2014" : a.birthDate().toString()
             });
         }
@@ -541,6 +548,40 @@ public class AdminPanel extends JFrame {
             refreshCatalog();
             refreshSchedule();
         }
+    }
+
+    private void onDeleteAccount() {
+        Account selected = selectedRow(usersTable, accounts);
+        if (selected == null) {
+            JOptionPane.showMessageDialog(this, "Select an account row first.", "Delete Account",
+                    JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        if (currentAdmin != null && selected.id() == currentAdmin.id()) {
+            JOptionPane.showMessageDialog(this, "You cannot delete the account you are currently logged in with.",
+                    "Delete Account", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        int confirm = JOptionPane.showConfirmDialog(
+                this,
+                "Delete \"" + selected.firstName() + " " + selected.lastName() + "\" ("
+                        + selected.identifier() + ")?\n"
+                        + "Their bookings will also be removed.",
+                "Confirm Delete",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE);
+        if (confirm != JOptionPane.YES_OPTION)
+            return;
+
+        try {
+            Database.deleteAccount(selected.id());
+        } catch (IllegalArgumentException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Delete Account", JOptionPane.WARNING_MESSAGE);
+        }
+        refreshUsers();
+        refreshSales();
+        refreshSchedule();
     }
 
     private static <T> T selectedRow(JTable table, List<T> items) {

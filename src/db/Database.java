@@ -129,7 +129,7 @@ public final class Database {
                         discount       REAL NOT NULL DEFAULT 0,
                         total          REAL NOT NULL DEFAULT 0,
                         payment_method TEXT NOT NULL DEFAULT '',
-                        payment_fee    REAL NOT NULL DEFAULT 0,
+                        payment_fee   REAL NOT NULL DEFAULT 0,
                         status         TEXT NOT NULL CHECK (status IN ('QUEUED', 'PAID', 'CANCELLED')) DEFAULT 'QUEUED',
                         sold_at        TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
                     )
@@ -414,6 +414,64 @@ public final class Database {
             return new int[] { 0, 0, 0 };
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to count accounts", e);
+        }
+    }
+
+    /**
+     * Deletes an account and, through the foreign-key cascade, all of its
+     * bookings. Refuses to remove the last remaining admin so the system
+     * always keeps at least one administrator login. The seats-sold counters
+     * of movies booked by this account are recomputed after the cascade.
+     *
+     * @throws IllegalArgumentException if the account does not exist or is the
+     *                                  last remaining admin
+     */
+    public static void deleteAccount(int accountId) {
+        try (Connection conn = connect()) {
+            conn.setAutoCommit(false);
+            try {
+                String role = null;
+                try (PreparedStatement ps = conn.prepareStatement("SELECT role FROM accounts WHERE id = ?")) {
+                    ps.setInt(1, accountId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) {
+                            throw new IllegalArgumentException("This account no longer exists.");
+                        }
+                        role = rs.getString(1);
+                    }
+                }
+                if (ROLE_ADMIN.equals(role) && countAccountsByRole(conn, ROLE_ADMIN) <= 1) {
+                    throw new IllegalArgumentException(
+                            "This is the last admin account. Create another admin before deleting it.");
+                }
+
+                // Movies whose seats-sold counters must be recomputed after the cascade
+                List<Integer> affectedMovies = new ArrayList<>();
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT DISTINCT movie_id FROM bookings WHERE account_id = ?")) {
+                    ps.setInt(1, accountId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            affectedMovies.add(rs.getInt(1));
+                        }
+                    }
+                }
+
+                try (PreparedStatement ps = conn.prepareStatement("DELETE FROM accounts WHERE id = ?")) {
+                    ps.setInt(1, accountId);
+                    ps.executeUpdate();
+                }
+
+                for (int movieId : affectedMovies) {
+                    syncSeatsSold(conn, movieId);
+                }
+                conn.commit();
+            } catch (RuntimeException | SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to delete account", e);
         }
     }
 
