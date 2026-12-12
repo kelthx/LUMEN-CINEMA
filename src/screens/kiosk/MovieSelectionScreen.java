@@ -5,6 +5,7 @@ import com.formdev.flatlaf.ui.FlatLineBorder;
 import db.Database;
 import model.Account;
 import model.Movie;
+import model.Rating;
 import utils.Posters;
 import utils.Pricing;
 import utils.Theme;
@@ -12,6 +13,7 @@ import utils.Theme;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 
@@ -26,6 +28,9 @@ import java.util.Objects;
  *
  * A schedule whose show date and time has passed is Ended and is hidden from
  * both tabs.
+ *
+ * Each card shows the movie's rating. When the signed-in customer is younger
+ * than the rating allows (R-13, R-16, R-18), the button is disabled.
  *
  * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
  */
@@ -255,6 +260,12 @@ public class MovieSelectionScreen extends JFrame {
         return !m.comingSoon() && !m.showDate().isBlank() && !m.showTime().isBlank();
     }
 
+    /** True when the signed-in customer is old enough for the movie's rating. */
+    private boolean isAgeAllowed(Movie m) {
+        Rating rating = m.rating() == null ? Rating.G : m.rating();
+        return rating.allows(currentUser == null ? null : currentUser.birthDate(), LocalDate.now());
+    }
+
     // =========================================================================
     // Movie card
     // =========================================================================
@@ -291,8 +302,16 @@ public class MovieSelectionScreen extends JFrame {
         hallLabel.putClientProperty(FlatClientProperties.STYLE,
                 "foreground: $Label.disabledForeground; font: -1");
 
+        Rating rating = m.rating() == null ? Rating.G : m.rating();
+        var ratingLabel = Theme.muted("Rated " + rating.code());
+        ratingLabel.putClientProperty(FlatClientProperties.STYLE,
+                "foreground: $Label.disabledForeground; font: bold -1");
+        ratingLabel.setToolTipText(rating.description());
+
         boolean scheduled = hasShowDate(m);
-        boolean bookable = !Database.isMovieComingSoon(m) && !Database.isMovieEnded(m);
+        boolean open = !Database.isMovieComingSoon(m) && !Database.isMovieEnded(m);
+        boolean ageOk = isAgeAllowed(m);
+        boolean bookable = open && ageOk;
         var showtime = scheduled
                 ? Theme.muted(m.showDate() + "  \u00B7  " + m.showTime())
                 : Theme.muted("Date to be announced");
@@ -303,7 +322,7 @@ public class MovieSelectionScreen extends JFrame {
         info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
         info.setOpaque(false);
         info.setBorder(new EmptyBorder(10, 0, 6, 0));
-        for (var c : new JComponent[] { titleLabel, formatBadge, hallLabel, showtime }) {
+        for (var c : new JComponent[] { titleLabel, formatBadge, hallLabel, ratingLabel, showtime }) {
             c.setAlignmentX(Component.LEFT_ALIGNMENT);
             c.setMaximumSize(new Dimension(POSTER_W, c.getPreferredSize().height));
             info.add(c);
@@ -334,6 +353,8 @@ public class MovieSelectionScreen extends JFrame {
         String buttonText;
         if (bookable) {
             buttonText = "Select";
+        } else if (open) {
+            buttonText = "Ages " + rating.minAge() + "+ only";
         } else if (scheduled) {
             buttonText = Database.releaseStatusLabel(m); // "Opens MMM d, HH:mm"
         } else {
@@ -362,7 +383,7 @@ public class MovieSelectionScreen extends JFrame {
         card.add(poster, BorderLayout.NORTH);
         card.add(info, BorderLayout.CENTER);
         card.add(bottom, BorderLayout.SOUTH);
-        int cardH = Math.max(456, card.getPreferredSize().height);
+        int cardH = Math.max(476, card.getPreferredSize().height);
         card.setPreferredSize(new Dimension(CARD_W, cardH));
         return card;
     }
@@ -379,6 +400,13 @@ public class MovieSelectionScreen extends JFrame {
     private void onSelectMovie(Movie m) {
         if (Database.isMovieComingSoon(m) || Database.isMovieEnded(m)) {
             refreshFromDb();
+            return;
+        }
+        if (!isAgeAllowed(m)) {
+            Rating rating = m.rating() == null ? Rating.G : m.rating();
+            JOptionPane.showMessageDialog(this,
+                    "This movie is rated " + rating.code() + ". " + rating.description() + ".",
+                    "Age Restricted", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
         new BuyTicketsScreen(currentUser, m).setVisible(true);

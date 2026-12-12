@@ -1,6 +1,7 @@
 package db;
 
 import model.CatalogMovie;
+import model.Rating;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -46,6 +47,18 @@ public final class MovieCatalog {
         return open();
     }
 
+    private static boolean hasColumn(Connection conn, String table, String column) throws SQLException {
+        try (Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (rs.next()) {
+                if (column.equalsIgnoreCase(rs.getString("name"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static void createSchema(Connection conn) throws SQLException {
         try (Statement st = conn.createStatement()) {
             st.execute("""
@@ -53,21 +66,19 @@ public final class MovieCatalog {
                         id          INTEGER PRIMARY KEY AUTOINCREMENT,
                         title       TEXT NOT NULL UNIQUE COLLATE NOCASE,
                         description TEXT NOT NULL DEFAULT '',
-                        poster_path TEXT NOT NULL DEFAULT ''
+                        poster_path TEXT NOT NULL DEFAULT '',
+                        rating      TEXT NOT NULL DEFAULT 'G'
                     )
                     """);
         }
 
-        boolean hasColumn = false;
-        try (Statement st = conn.createStatement();
-                ResultSet rs = st.executeQuery("PRAGMA table_info(movies)")) {
-            while (rs.next()) {
-                if ("catalog_id".equalsIgnoreCase(rs.getString("name"))) {
-                    hasColumn = true;
-                }
+        if (!hasColumn(conn, "catalog", "rating")) {
+            try (Statement st = conn.createStatement()) {
+                st.execute("ALTER TABLE catalog ADD COLUMN rating TEXT NOT NULL DEFAULT 'G'");
             }
         }
-        if (!hasColumn) {
+
+        if (!hasColumn(conn, "movies", "catalog_id")) {
             try (Statement st = conn.createStatement()) {
                 st.execute("ALTER TABLE movies ADD COLUMN catalog_id INTEGER");
             }
@@ -94,7 +105,8 @@ public final class MovieCatalog {
                     UPDATE movies
                     SET title       = (SELECT c.title FROM catalog c WHERE c.id = movies.catalog_id),
                         description = (SELECT c.description FROM catalog c WHERE c.id = movies.catalog_id),
-                        poster_path = (SELECT c.poster_path FROM catalog c WHERE c.id = movies.catalog_id)
+                        poster_path = (SELECT c.poster_path FROM catalog c WHERE c.id = movies.catalog_id),
+                        rating      = (SELECT c.rating FROM catalog c WHERE c.id = movies.catalog_id)
                     WHERE catalog_id IN (SELECT id FROM catalog)
                     """);
             conn.commit();
@@ -108,10 +120,10 @@ public final class MovieCatalog {
 
     public static List<CatalogMovie> getAll() {
         String sql = """
-                SELECT c.id, c.title, c.description, c.poster_path, COUNT(m.id) AS schedules
+                SELECT c.id, c.title, c.description, c.poster_path, c.rating, COUNT(m.id) AS schedules
                 FROM catalog c
                 LEFT JOIN movies m ON m.catalog_id = c.id
-                GROUP BY c.id, c.title, c.description, c.poster_path
+                GROUP BY c.id, c.title, c.description, c.poster_path, c.rating
                 ORDER BY c.title COLLATE NOCASE
                 """;
         List<CatalogMovie> list = new ArrayList<>();
@@ -124,7 +136,8 @@ public final class MovieCatalog {
                         rs.getString("title"),
                         rs.getString("description"),
                         rs.getString("poster_path"),
-                        rs.getInt("schedules")));
+                        rs.getInt("schedules"),
+                        Rating.parse(rs.getString("rating"))));
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to load registered movies", e);
@@ -146,12 +159,13 @@ public final class MovieCatalog {
         }
     }
 
-    public static void register(String title, String description, String posterPath) {
-        String sql = "INSERT INTO catalog (title, description, poster_path) VALUES (?, ?, ?)";
+    public static void register(String title, String description, String posterPath, Rating rating) {
+        String sql = "INSERT INTO catalog (title, description, poster_path, rating) VALUES (?, ?, ?, ?)";
         try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, title.trim());
             ps.setString(2, description.trim());
             ps.setString(3, posterPath);
+            ps.setString(4, (rating == null ? Rating.G : rating).code());
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to register movie", e);
@@ -159,18 +173,20 @@ public final class MovieCatalog {
     }
 
     /** Updates a registered movie and every schedule that uses it. */
-    public static void update(int id, String title, String description, String posterPath) {
+    public static void update(int id, String title, String description, String posterPath, Rating rating) {
+        String ratingCode = (rating == null ? Rating.G : rating).code();
         try (Connection conn = connect()) {
             conn.setAutoCommit(false);
             try {
                 for (String sql : new String[] {
-                        "UPDATE catalog SET title = ?, description = ?, poster_path = ? WHERE id = ?",
-                        "UPDATE movies SET title = ?, description = ?, poster_path = ? WHERE catalog_id = ?" }) {
+                        "UPDATE catalog SET title = ?, description = ?, poster_path = ?, rating = ? WHERE id = ?",
+                        "UPDATE movies SET title = ?, description = ?, poster_path = ?, rating = ? WHERE catalog_id = ?" }) {
                     try (PreparedStatement ps = conn.prepareStatement(sql)) {
                         ps.setString(1, title.trim());
                         ps.setString(2, description.trim());
                         ps.setString(3, posterPath);
-                        ps.setInt(4, id);
+                        ps.setString(4, ratingCode);
+                        ps.setInt(5, id);
                         ps.executeUpdate();
                     }
                 }
@@ -212,11 +228,18 @@ public final class MovieCatalog {
         }
     }
 
+    /** Links a schedule to its registered movie and copies the movie's rating onto the schedule. */
     public static void linkSchedule(int scheduleId, int catalogId) {
-        try (Connection conn = connect();
-                PreparedStatement ps = conn.prepareStatement("UPDATE movies SET catalog_id = ? WHERE id = ?")) {
+        String sql = """
+                UPDATE movies
+                SET catalog_id = ?,
+                    rating = COALESCE((SELECT c.rating FROM catalog c WHERE c.id = ?), 'G')
+                WHERE id = ?
+                """;
+        try (Connection conn = connect(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, catalogId);
-            ps.setInt(2, scheduleId);
+            ps.setInt(2, catalogId);
+            ps.setInt(3, scheduleId);
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to link schedule to movie", e);

@@ -8,6 +8,7 @@ import model.Account;
 import model.Booking;
 import model.CatalogMovie;
 import model.Movie;
+import model.Rating;
 import utils.Posters;
 import utils.Pricing;
 import utils.Theme;
@@ -43,12 +44,13 @@ public class AdminPanel extends JFrame {
     private List<Movie> scheduleMovies = List.of();
 
     // ---- Table models -------------------------------------------------------
-    private final DefaultTableModel catalogModel = model("Movie", "Description", "Poster", "Schedules");
+    private final DefaultTableModel catalogModel = model("Movie", "Rating", "Description", "Poster", "Schedules");
     private final DefaultTableModel scheduleModel = model("Movie", "Status", "Show Date", "Show Time",
             "Open At", "Hall", "Format", "Price", "Seats Sold", "Blocked Seats");
     private final DefaultTableModel salesModel = model("Code", "Movie", "Show Date", "Time", "Seats", "Types", "Snacks",
             "Discount", "Total", "Payment", "Payment Fee", "Sold At");
-    private final DefaultTableModel usersModel = model("Serial No.", "First Name", "Last Name", "Email / Username");
+    private final DefaultTableModel usersModel = model("Serial No.", "First Name", "Last Name", "Email / Username",
+            "Birthdate");
 
     private JTable catalogTable;
     private JTable scheduleTable;
@@ -335,6 +337,7 @@ public class AdminPanel extends JFrame {
             String poster = m.posterPath().isBlank() ? "\u2014" : new File(m.posterPath()).getName();
             catalogModel.addRow(new Object[] {
                     m.title(),
+                    m.rating().code(),
                     m.description(),
                     poster,
                     m.scheduleCount()
@@ -458,7 +461,8 @@ public class AdminPanel extends JFrame {
                     a.serialNo(),
                     a.firstName(),
                     a.lastName(),
-                    a.identifier()
+                    a.identifier(),
+                    a.birthDate() == null ? "\u2014" : a.birthDate().toString()
             });
         }
         int[] counts = Database.getAccountCounts();
@@ -547,7 +551,7 @@ public class AdminPanel extends JFrame {
         return (modelRow >= 0 && modelRow < items.size()) ? items.get(modelRow) : null;
     }
 
-    /** Register or edit a movie: poster, title and description only. */
+    /** Register or edit a movie: poster, title, description and rating. */
     private void showMovieDialog(CatalogMovie existing) {
         boolean editing = existing != null;
         final File[] posterFile = {
@@ -596,9 +600,12 @@ public class AdminPanel extends JFrame {
                 UIManager.getColor("Component.borderColor")));
         descScroll.putClientProperty(FlatClientProperties.STYLE, "arc: " + Theme.ARC);
 
+        var ratingBox = new JComboBox<>(Rating.values());
+
         if (editing) {
             movieTitle.setText(existing.title());
             description.setText(existing.description());
+            ratingBox.setSelectedItem(existing.rating());
         }
 
         // ---- Layout ---
@@ -616,6 +623,8 @@ public class AdminPanel extends JFrame {
         addRow(form, g, movieTitle, 6);
         addRow(form, g, Theme.muted("Description"), 12);
         addRow(form, g, descScroll, 6);
+        addRow(form, g, Theme.muted("Rating"), 12);
+        addRow(form, g, ratingBox, 6);
         form.setPreferredSize(new Dimension(400, form.getPreferredSize().height));
 
         String dialogTitle = editing ? "Edit Movie" : "Register Movie";
@@ -639,11 +648,12 @@ public class AdminPanel extends JFrame {
                 continue;
             }
 
+            Rating rating = (Rating) ratingBox.getSelectedItem();
             String posterPath = Posters.store(posterFile[0]);
             if (editing) {
-                MovieCatalog.update(existing.id(), titleText, description.getText(), posterPath);
+                MovieCatalog.update(existing.id(), titleText, description.getText(), posterPath, rating);
             } else {
-                MovieCatalog.register(titleText, description.getText(), posterPath);
+                MovieCatalog.register(titleText, description.getText(), posterPath, rating);
             }
             refreshCatalog();
             refreshSchedule();

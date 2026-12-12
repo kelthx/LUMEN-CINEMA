@@ -3,6 +3,7 @@ package db;
 import model.Account;
 import model.Booking;
 import model.Movie;
+import model.Rating;
 
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
@@ -47,6 +48,7 @@ public final class Database {
     public static final String DEFAULT_ADMIN_PASSWORD = "admin123";
     public static final String DEFAULT_USER_EMAIL = "user@lumencinema.com";
     public static final String DEFAULT_USER_PASSWORD = "password123";
+    private static final LocalDate DEFAULT_USER_BIRTHDATE = LocalDate.of(1990, 1, 1);
 
     private static final String DB_FILE = "cinema.db";
     private static final String DB_URL = "jdbc:sqlite:" + DB_FILE;
@@ -86,9 +88,11 @@ public final class Database {
                         identifier    TEXT NOT NULL UNIQUE COLLATE NOCASE,
                         password_hash TEXT NOT NULL,
                         role          TEXT NOT NULL CHECK (role IN ('USER', 'ADMIN')),
+                        birthdate     TEXT NOT NULL DEFAULT '',
                         created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
                     )
                     """);
+            ensureAccountColumns(conn);
 
             st.execute("""
                     CREATE TABLE IF NOT EXISTS movies (
@@ -106,6 +110,7 @@ public final class Database {
                         blocked_seats  TEXT NOT NULL DEFAULT '',
                         open_date      TEXT NOT NULL DEFAULT '',
                         open_time      TEXT NOT NULL DEFAULT '',
+                        rating         TEXT NOT NULL DEFAULT 'G',
                         created_at     TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
                     )
                     """);
@@ -137,14 +142,28 @@ public final class Database {
         }
     }
 
-    private static void ensureMovieColumns(Connection conn) throws SQLException {
+    private static Set<String> columnsOf(Connection conn, String table) throws SQLException {
         Set<String> cols = new HashSet<>();
         try (Statement st = conn.createStatement();
-                ResultSet rs = st.executeQuery("PRAGMA table_info(movies)")) {
+                ResultSet rs = st.executeQuery("PRAGMA table_info(" + table + ")")) {
             while (rs.next()) {
                 cols.add(rs.getString("name").toLowerCase(Locale.ROOT));
             }
         }
+        return cols;
+    }
+
+    private static void ensureAccountColumns(Connection conn) throws SQLException {
+        Set<String> cols = columnsOf(conn, "accounts");
+        if (!cols.contains("birthdate")) {
+            try (Statement st = conn.createStatement()) {
+                st.execute("ALTER TABLE accounts ADD COLUMN birthdate TEXT NOT NULL DEFAULT ''");
+            }
+        }
+    }
+
+    private static void ensureMovieColumns(Connection conn) throws SQLException {
+        Set<String> cols = columnsOf(conn, "movies");
         try (Statement st = conn.createStatement()) {
             if (!cols.contains("blocked_seats")) {
                 st.execute("ALTER TABLE movies ADD COLUMN blocked_seats TEXT NOT NULL DEFAULT ''");
@@ -154,6 +173,9 @@ public final class Database {
             }
             if (!cols.contains("open_time")) {
                 st.execute("ALTER TABLE movies ADD COLUMN open_time TEXT NOT NULL DEFAULT ''");
+            }
+            if (!cols.contains("rating")) {
+                st.execute("ALTER TABLE movies ADD COLUMN rating TEXT NOT NULL DEFAULT 'G'");
             }
         }
     }
@@ -176,11 +198,21 @@ public final class Database {
     private static void seedDefaultAccounts(Connection conn) throws SQLException {
         if (countAccountsByRole(conn, ROLE_ADMIN) == 0) {
             insertAccount(conn, "ADM-00001", "System", "Admin",
-                    DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD.toCharArray(), ROLE_ADMIN);
+                    DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD.toCharArray(), ROLE_ADMIN, null);
         }
         if (countAccountsByRole(conn, ROLE_USER) == 0) {
             insertAccount(conn, "USR-00001", "Juan", "Dela Cruz",
-                    DEFAULT_USER_EMAIL, DEFAULT_USER_PASSWORD.toCharArray(), ROLE_USER);
+                    DEFAULT_USER_EMAIL, DEFAULT_USER_PASSWORD.toCharArray(), ROLE_USER, DEFAULT_USER_BIRTHDATE);
+        }
+        // The seeded demo user may predate birthdates; give it one so it can still order
+        try (PreparedStatement ps = conn.prepareStatement("""
+                UPDATE accounts SET birthdate = ?
+                WHERE identifier = ? COLLATE NOCASE AND role = ? AND birthdate = ''
+                """)) {
+            ps.setString(1, DEFAULT_USER_BIRTHDATE.toString());
+            ps.setString(2, DEFAULT_USER_EMAIL);
+            ps.setString(3, ROLE_USER);
+            ps.executeUpdate();
         }
     }
 
@@ -200,10 +232,11 @@ public final class Database {
             String lastName,
             String identifier,
             char[] password,
-            String role) throws SQLException {
+            String role,
+            LocalDate birthDate) throws SQLException {
         String sql = """
-                INSERT INTO accounts (serial_no, first_name, last_name, identifier, password_hash, role)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO accounts (serial_no, first_name, last_name, identifier, password_hash, role, birthdate)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """;
         String hash = hashPassword(password);
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -213,10 +246,12 @@ public final class Database {
             ps.setString(4, identifier.trim());
             ps.setString(5, hash);
             ps.setString(6, role);
+            ps.setString(7, birthDate == null ? "" : birthDate.toString());
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 int id = keys.next() ? keys.getInt(1) : 0;
-                return new Account(id, serialNo, firstName.trim(), lastName.trim(), identifier.trim(), role);
+                return new Account(id, serialNo, firstName.trim(), lastName.trim(), identifier.trim(), role,
+                        birthDate);
             }
         }
     }
@@ -237,7 +272,7 @@ public final class Database {
             return null;
         }
         String sql = """
-                SELECT id, serial_no, first_name, last_name, identifier, password_hash, role
+                SELECT id, serial_no, first_name, last_name, identifier, password_hash, role, birthdate
                 FROM accounts
                 WHERE identifier = ? COLLATE NOCASE AND role = ?
                 """;
@@ -261,9 +296,17 @@ public final class Database {
      * Registers a new kiosk user account with a generated {@code USR-XXXXX} serial
      * number.
      *
-     * @throws IllegalArgumentException if the email is already registered
+     * @throws IllegalArgumentException if the email is already registered or the
+     *                                  birthdate is missing or in the future
      */
-    public static Account createUserAccount(String firstName, String lastName, String email, char[] password) {
+    public static Account createUserAccount(String firstName, String lastName, String email, char[] password,
+            LocalDate birthDate) {
+        if (birthDate == null) {
+            throw new IllegalArgumentException("Birthdate is required.");
+        }
+        if (birthDate.isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("Birthdate cannot be in the future.");
+        }
         String cleanEmail = email.trim();
         try (Connection conn = connect()) {
             conn.setAutoCommit(false);
@@ -279,7 +322,8 @@ public final class Database {
                 }
 
                 String serial = generateSerialNo(conn, ROLE_USER);
-                Account created = insertAccount(conn, serial, firstName, lastName, cleanEmail, password, ROLE_USER);
+                Account created = insertAccount(conn, serial, firstName, lastName, cleanEmail, password, ROLE_USER,
+                        birthDate);
                 conn.commit();
                 return created;
             } catch (RuntimeException | SQLException e) {
@@ -297,7 +341,7 @@ public final class Database {
      */
     public static Account getDefaultAccountByRole(String role) {
         String sql = """
-                SELECT id, serial_no, first_name, last_name, identifier, role
+                SELECT id, serial_no, first_name, last_name, identifier, role, birthdate
                 FROM accounts
                 WHERE role = ?
                 ORDER BY id ASC
@@ -322,13 +366,13 @@ public final class Database {
         boolean hasFilter = !query.isEmpty();
         String sql = hasFilter
                 ? """
-                        SELECT id, serial_no, first_name, last_name, identifier, role
+                        SELECT id, serial_no, first_name, last_name, identifier, role, birthdate
                         FROM accounts
                         WHERE serial_no LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR identifier LIKE ?
                         ORDER BY id ASC
                         """
                 : """
-                        SELECT id, serial_no, first_name, last_name, identifier, role
+                        SELECT id, serial_no, first_name, last_name, identifier, role, birthdate
                         FROM accounts
                         ORDER BY id ASC
                         """;
@@ -404,7 +448,18 @@ public final class Database {
                 rs.getString("first_name"),
                 rs.getString("last_name"),
                 rs.getString("identifier"),
-                rs.getString("role"));
+                rs.getString("role"),
+                parseBirthDate(rs.getString("birthdate")));
+    }
+
+    private static LocalDate parseBirthDate(String raw) {
+        if (raw == null || raw.isBlank())
+            return null;
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     // =========================================================================
@@ -467,6 +522,7 @@ public final class Database {
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 int id = keys.next() ? keys.getInt(1) : 0;
+                // The rating is copied from the registered movie when the schedule is linked to it
                 return new Movie(id, cleanTitle, cleanDesc, cleanPoster, format, hall,
                         cleanDate, cleanTime, price, comingSoon, 0, "", cleanOpenDate, cleanOpenTime);
             }
@@ -548,7 +604,7 @@ public final class Database {
         String sql = """
                 SELECT id, title, description, poster_path, format, hall,
                        show_date, show_time, price, is_coming_soon, seats_sold,
-                       blocked_seats, open_date, open_time
+                       blocked_seats, open_date, open_time, rating
                 FROM movies
                 ORDER BY is_coming_soon ASC, show_date ASC, show_time ASC, id DESC
                 """;
@@ -571,7 +627,8 @@ public final class Database {
                         rs.getInt("seats_sold"),
                         nonNull(rs.getString("blocked_seats")),
                         nonNull(rs.getString("open_date")),
-                        nonNull(rs.getString("open_time"))));
+                        nonNull(rs.getString("open_time")),
+                        Rating.parse(rs.getString("rating"))));
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to load movies", e);
@@ -804,7 +861,8 @@ public final class Database {
     /**
      * Inserts a booking inside a transaction, rejects conflicting seats, generates
      * a sequential {@code LMN-XXXXX} code, and updates {@code movies.seats_sold}.
-     * Rejects the booking when the showing has already started.
+     * Rejects the booking when the showing has already started or when the
+     * account is too young for the movie's rating.
      */
     public static Booking createBooking(
             int accountId,
@@ -830,6 +888,7 @@ public final class Database {
                 if (hasShowingStarted(conn, movieId)) {
                     throw new IllegalStateException("This showing has already started.");
                 }
+                requireAgeAllowed(conn, accountId, movieId);
 
                 Set<String> alreadyTaken = loadTakenSeats(conn, movieId);
                 Set<String> blocked = loadBlockedSeats(conn, movieId);
@@ -900,6 +959,39 @@ public final class Database {
                         nonNull(rs.getString("show_time")),
                         LocalDateTime.now());
             }
+        }
+    }
+
+    /** Rejects the booking when the account's age does not meet the movie's rating. */
+    private static void requireAgeAllowed(Connection conn, int accountId, int movieId) throws SQLException {
+        Rating rating = Rating.G;
+        try (PreparedStatement ps = conn.prepareStatement("SELECT rating FROM movies WHERE id = ?")) {
+            ps.setInt(1, movieId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    rating = Rating.parse(rs.getString(1));
+                }
+            }
+        }
+        if (!rating.isRestricted())
+            return;
+
+        LocalDate birthDate = null;
+        try (PreparedStatement ps = conn.prepareStatement("SELECT birthdate FROM accounts WHERE id = ?")) {
+            ps.setInt(1, accountId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    birthDate = parseBirthDate(rs.getString(1));
+                }
+            }
+        }
+        if (birthDate == null) {
+            throw new IllegalStateException("This movie is rated " + rating.code()
+                    + ". Your account has no birthdate on file, so it cannot book this movie. Please ask the staff for help.");
+        }
+        if (!rating.allows(birthDate, LocalDate.now())) {
+            throw new IllegalStateException("This movie is rated " + rating.code()
+                    + ". Viewers must be " + rating.minAge() + " or older.");
         }
     }
 
