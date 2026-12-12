@@ -24,6 +24,9 @@ import java.util.Objects;
  * A movie with a show date whose ticket sales have not opened yet stays under
  * "Now Showing" with its button disabled until the open time.
  *
+ * A schedule whose show date and time has passed is Ended and is hidden from
+ * both tabs.
+ *
  * Requires FlatLaf (com.formdev:flatlaf) and Java 17+.
  */
 public class MovieSelectionScreen extends JFrame {
@@ -195,7 +198,9 @@ public class MovieSelectionScreen extends JFrame {
         if (movies == null || movies.isEmpty()) return "";
         var sb = new StringBuilder();
         for (Movie m : movies) {
-            sb.append(m.hashCode()).append(':').append(Database.isMovieComingSoon(m)).append('|');
+            sb.append(m.hashCode()).append(':')
+                    .append(Database.isMovieComingSoon(m)).append(':')
+                    .append(Database.isMovieEnded(m)).append('|');
         }
         return sb.toString();
     }
@@ -222,6 +227,7 @@ public class MovieSelectionScreen extends JFrame {
         comingSoonTab.setActive(comingSoonSelected);
 
         List<Movie> visible = allMovies.stream()
+                .filter(m -> !Database.isMovieEnded(m))
                 .filter(m -> hasShowDate(m) != comingSoonSelected)
                 .toList();
         movieGrid.removeAll();
@@ -286,7 +292,7 @@ public class MovieSelectionScreen extends JFrame {
                 "foreground: $Label.disabledForeground; font: -1");
 
         boolean scheduled = hasShowDate(m);
-        boolean bookable = !Database.isMovieComingSoon(m);
+        boolean bookable = !Database.isMovieComingSoon(m) && !Database.isMovieEnded(m);
         var showtime = scheduled
                 ? Theme.muted(m.showDate() + "  \u00B7  " + m.showTime())
                 : Theme.muted("Date to be announced");
@@ -371,7 +377,7 @@ public class MovieSelectionScreen extends JFrame {
     // =========================================================================
 
     private void onSelectMovie(Movie m) {
-        if (Database.isMovieComingSoon(m)) {
+        if (Database.isMovieComingSoon(m) || Database.isMovieEnded(m)) {
             refreshFromDb();
             return;
         }

@@ -645,6 +645,40 @@ public final class Database {
         return openAt != null && now.isBefore(openAt);
     }
 
+    /**
+     * A schedule has ended once its show date and time is at or before now.
+     * Coming-soon schedules and schedules without a show date never count as ended.
+     */
+    public static boolean isMovieEnded(Movie movie) {
+        return isMovieEndedAt(movie, LocalDateTime.now());
+    }
+
+    public static boolean isMovieEndedAt(Movie movie, LocalDateTime now) {
+        if (movie == null || movie.comingSoon()) {
+            return false;
+        }
+        return hasShowStarted(movie.showDate(), movie.showTime(), now);
+    }
+
+    /** Parses a show date and time pair, or returns {@code null} when blank or malformed. */
+    public static LocalDateTime parseShowDateTime(String showDate, String showTime) {
+        String d = showDate == null ? "" : showDate.trim();
+        String t = showTime == null ? "" : showTime.trim();
+        if (d.isEmpty() || t.isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDateTime.of(LocalDate.parse(d), LocalTime.parse(t));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static boolean hasShowStarted(String showDate, String showTime, LocalDateTime now) {
+        LocalDateTime showAt = parseShowDateTime(showDate, showTime);
+        return showAt != null && !showAt.isAfter(now);
+    }
+
     public static LocalDateTime parseOpenDateTime(String openDate, String openTime) {
         String d = openDate == null ? "" : openDate.trim();
         String t = openTime == null ? "" : openTime.trim();
@@ -662,6 +696,9 @@ public final class Database {
     public static String releaseStatusLabel(Movie movie) {
         if (movie == null || movie.comingSoon() || movie.showDate().isBlank() || movie.showTime().isBlank()) {
             return "Coming Soon";
+        }
+        if (isMovieEnded(movie)) {
+            return "Ended";
         }
         LocalDateTime openAt = parseOpenDateTime(movie.openDate(), movie.openTime());
         if (openAt != null && LocalDateTime.now().isBefore(openAt)) {
@@ -767,6 +804,7 @@ public final class Database {
     /**
      * Inserts a booking inside a transaction, rejects conflicting seats, generates
      * a sequential {@code LMN-XXXXX} code, and updates {@code movies.seats_sold}.
+     * Rejects the booking when the showing has already started.
      */
     public static Booking createBooking(
             int accountId,
@@ -789,6 +827,10 @@ public final class Database {
         try (Connection conn = connect()) {
             conn.setAutoCommit(false);
             try {
+                if (hasShowingStarted(conn, movieId)) {
+                    throw new IllegalStateException("This showing has already started.");
+                }
+
                 Set<String> alreadyTaken = loadTakenSeats(conn, movieId);
                 Set<String> blocked = loadBlockedSeats(conn, movieId);
                 for (String part : cleanSeats.split(",")) {
@@ -840,6 +882,24 @@ public final class Database {
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to create booking", e);
+        }
+    }
+
+    /** True when the movie's show date and time is at or before now (booking closes at start time). */
+    private static boolean hasShowingStarted(Connection conn, int movieId) throws SQLException {
+        String sql = "SELECT show_date, show_time, is_coming_soon FROM movies WHERE id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, movieId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next())
+                    return false;
+                if (rs.getInt("is_coming_soon") == 1)
+                    return false;
+                return hasShowStarted(
+                        nonNull(rs.getString("show_date")),
+                        nonNull(rs.getString("show_time")),
+                        LocalDateTime.now());
+            }
         }
     }
 

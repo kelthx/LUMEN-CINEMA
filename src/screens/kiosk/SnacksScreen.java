@@ -41,7 +41,7 @@ public class SnacksScreen extends JFrame {
             new SnackItem("XL Bucket Popcorn", 175.00, "Choose variant at any counter on screening day"),
             new SnackItem("Regular Drinks", 70.00, "Choose variant at any counter on screening day"),
             new SnackItem("Large Drinks", 80.00, "Choose variant at any counter on screening day"),
-            new SnackItem("SM Purified Drinking Water", 35.00, ""),
+            new SnackItem("Purified Drinking Water", 35.00, ""),
             new SnackItem("Classic Hotdog Sandwich", 95.00, ""),
             new SnackItem("Hotdog Bites", 95.00, ""),
             new SnackItem("Chicken Nuggets", 140.00, ""),

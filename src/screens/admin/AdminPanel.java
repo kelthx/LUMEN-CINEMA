@@ -342,18 +342,27 @@ public class AdminPanel extends JFrame {
         }
     }
 
-    /** Lists every schedule, with the ones not yet open for booking first. */
+    /** Sort rank for the Schedule tab: not yet open first, then live, then ended. */
+    private static int scheduleRank(Movie m) {
+        if (Database.isMovieEnded(m)) return 2;
+        return Database.isMovieComingSoon(m) ? 0 : 1;
+    }
+
+    /** Lists every schedule: not yet open first, then live, with ended ones at the bottom. */
     private void refreshSchedule() {
         List<Movie> all = new ArrayList<>(Database.getAllMovies());
-        all.sort(Comparator.comparing((Movie m) -> !Database.isMovieComingSoon(m)));
+        all.sort(Comparator.comparingInt(AdminPanel::scheduleRank));
         scheduleMovies = all;
         scheduleModel.setRowCount(0);
 
         int comingSoonOrScheduled = 0;
         int liveCount = 0;
+        int endedCount = 0;
 
         for (Movie m : scheduleMovies) {
-            if (Database.isMovieComingSoon(m)) comingSoonOrScheduled++;
+            int rank = scheduleRank(m);
+            if (rank == 2) endedCount++;
+            else if (rank == 0) comingSoonOrScheduled++;
             else liveCount++;
 
             String statusText = Database.releaseStatusLabel(m);
@@ -384,9 +393,9 @@ public class AdminPanel extends JFrame {
             });
         }
 
-        scheduleFooter.setText(String.format("%d %s \u00B7 %d queued / coming soon \u00B7 %d live",
+        scheduleFooter.setText(String.format("%d %s \u00B7 %d queued / coming soon \u00B7 %d live \u00B7 %d ended",
                 scheduleMovies.size(), scheduleMovies.size() == 1 ? "schedule" : "schedules",
-                comingSoonOrScheduled, liveCount));
+                comingSoonOrScheduled, liveCount, endedCount));
     }
 
     private void refreshSales() {
